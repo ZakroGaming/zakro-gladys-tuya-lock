@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import {
   DEVICE_FEATURE_CATEGORIES as C,
   DEVICE_FEATURE_TYPES as T,
@@ -5,6 +6,7 @@ import {
   DEVICE_POLL_FREQUENCIES,
 } from '@gladysassistant/integration-sdk';
 import {
+  getCameraLiveStreamUrl,
   getDeviceSpecification,
   getDeviceStatus,
   getUserDevices,
@@ -18,6 +20,7 @@ const lastPolledAt = new Map();
 
 const SWITCH_CODES = new Set([
   'switch',
+  'fan_switch',
   'switch_led',
   'switch_1',
   'switch_2',
@@ -39,6 +42,53 @@ const FAN_SPEED_CODES = new Set(['fan_speed_percent', 'fan_speed_percentage', 'p
 const NUMERIC_FAN_SPEED_CODES = new Set(['fan_speed', 'speed']);
 const isSwitchCode = (code) =>
   SWITCH_CODES.has(code) || /^switch_\d+$/.test(code) || /^switch_led_\d+$/.test(code);
+
+const CATEGORY_KINDS = new Map([
+  // Tuya standard categories documented in Standard Instruction Set.
+  ['sp', 'camera'],
+  ['videolock', 'camera'],
+  ['photolock', 'camera'],
+  ['dj', 'light'],
+  ['xdd', 'light'],
+  ['fwd', 'light'],
+  ['dc', 'light'],
+  ['dd', 'light'],
+  ['gyd', 'light'],
+  ['tyndj', 'light'],
+  ['tgq', 'light'],
+  ['fsd', 'fan'], // ceiling fan with integrated lighting
+  ['fs', 'fan'],
+  ['xfj', 'fan'],
+  ['cz', 'plug'],
+  ['pc', 'plug'],
+  ['kg', 'switch'],
+  ['tgkg', 'switch'],
+  ['ckqdkg', 'switch'],
+  ['clkg', 'switch'],
+  ['dlq', 'switch'],
+  ['cjkg', 'button'],
+  ['sos', 'button'],
+  ['ykq', 'ir_rf'],
+  ['wnykq', 'ir_rf'],
+  ['sj', 'leak'],
+  ['mcs', 'contact'],
+  ['pir', 'motion'],
+  ['hps', 'motion'],
+  ['zd', 'motion'],
+  ['ywbj', 'smoke'],
+  ['rqbj', 'alarm'],
+  ['cobj', 'alarm'],
+  ['sgbj', 'alarm'],
+  ['mal', 'alarm'],
+  ['dgnbj', 'alarm'],
+  ['jwbj', 'alarm'],
+  ['pm2.5', 'air_quality'],
+  ['co2bj', 'air_quality'],
+  ['voc', 'air_quality'],
+  ['wsdcg', 'sensor'],
+  ['ylcg', 'sensor'],
+  ['ldcg', 'sensor'],
+]);
 
 function parseValues(raw) {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
@@ -74,6 +124,10 @@ function inferKind(device, spec, override) {
   const codes = [...(spec?.functions || []), ...(spec?.status || device.status || [])].map((item) =>
     String(item.code || '').toLowerCase(),
   );
+
+  // Category codes are more reliable than localized model names for many Tuya devices.
+  const categoryKind = CATEGORY_KINDS.get(category);
+  if (categoryKind) return categoryKind;
 
   if (
     category === 'dj' ||
@@ -135,6 +189,7 @@ function inferKind(device, spec, override) {
 function labelForCode(code, fallback = '') {
   const labels = {
     switch: 'Encendido',
+    fan_switch: 'Ventilador',
     switch_led: 'Luz',
     switch_1: 'Interruptor 1',
     switch_2: 'Interruptor 2',
@@ -455,7 +510,7 @@ function createDevice(gladys, device, spec, override) {
     }
 
     if (
-      (kind === 'light' || override?.type === 'light') &&
+      (kind === 'light' || kind === 'fan' || override?.type === 'light') &&
       BRIGHTNESS_CODES.has(code) &&
       ['integer', 'value', 'number'].includes(type)
     ) {
@@ -537,6 +592,22 @@ function createDevice(gladys, device, spec, override) {
     const { feature, binding } = createFeature(gladys, deviceId, definition);
     features.push(feature);
     bindings.set(feature.external_id, binding);
+  }
+
+  // Register cameras as actual Gladys camera devices, not generic unknown devices.
+  // Gladys' native camera widget uses this image feature and publishCameraImage/onGetImage.
+  if (kind === 'camera') {
+    features.push({
+      name: 'Imagen',
+      external_id: ids.feature('image'),
+      category: C.CAMERA,
+      type: T.CAMERA.IMAGE,
+      min: 0,
+      max: 0,
+      read_only: true,
+      has_feedback: false,
+      keep_history: false,
+    });
   }
 
   if (features.length === 0) {
@@ -845,6 +916,146 @@ export async function executeTuyaDeviceCommand(
 export function clearTuyaDeviceRegistry() {
   deviceRegistry.clear();
   lastPolledAt.clear();
+}
+
+export function getTuyaCameraDevices() {
+  return [...deviceRegistry.values()]
+    .filter((device) => device.kind === 'camera')
+    .map((device) => ({
+      id: device.id,
+      name: device.name,
+      external_id: device.external_id,
+      online: device.online,
+    }));
+}
+
+const MAX_GLADYS_CAMERA_IMAGE_BYTES = 150 * 1024;
+
+function runFfmpeg(args, timeoutMs, inputBuffer = undefined) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('ffmpeg', args, { stdio: ['pipe', 'pipe', 'ignore'] });
+    const chunks = [];
+    let outputSize = 0;
+    let settled = false;
+    let timer;
+
+    const finish = (error, buffer = undefined) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) {
+        child.kill('SIGKILL');
+        reject(error);
+      } else {
+        resolve(buffer);
+      }
+    };
+
+    timer = setTimeout(
+      () => finish(new Error('La cámara no ha entregado una imagen dentro del tiempo permitido.')),
+      timeoutMs,
+    );
+    child.once('error', (error) => {
+      finish(
+        error?.code === 'ENOENT'
+          ? new Error('No se encuentra ffmpeg en la imagen Docker de la integración.')
+          : new Error('No se pudo iniciar ffmpeg para capturar la cámara.'),
+      );
+    });
+    child.stdout.on('data', (chunk) => {
+      if (settled) return;
+      outputSize += chunk.length;
+      if (outputSize > 1024 * 1024) {
+        finish(new Error('La imagen temporal de la cámara supera el límite de seguridad.'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    child.once('close', (code) => {
+      if (settled) return;
+      if (code !== 0) {
+        finish(new Error('ffmpeg no pudo leer el flujo de vídeo de la cámara.'));
+        return;
+      }
+      const buffer = Buffer.concat(chunks);
+      if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) {
+        finish(new Error('El flujo de vídeo no ha producido una imagen JPEG válida.'));
+        return;
+      }
+      finish(undefined, buffer);
+    });
+    child.stdin.on('error', () => {});
+    if (inputBuffer) child.stdin.end(inputBuffer);
+    else child.stdin.end();
+  });
+}
+
+/** Capture a real frame from a Tuya HLS stream and return Gladys' camera image format. */
+export async function captureTuyaCameraImage(config, device) {
+  const managed = deviceRegistry.get(device?.external_id);
+  if (!managed || managed.kind !== 'camera') {
+    throw new Error('La cámara no está en el último descubrimiento de dispositivos Tuya.');
+  }
+
+  const streamUrl = await getCameraLiveStreamUrl(config, managed.id);
+  let jpeg = await runFfmpeg(
+    [
+      '-nostdin',
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-rw_timeout',
+      '7000000',
+      '-i',
+      streamUrl,
+      '-frames:v',
+      '1',
+      '-an',
+      '-sn',
+      '-vf',
+      'scale=min(iw\\,480):-2',
+      '-q:v',
+      '16',
+      '-f',
+      'image2pipe',
+      '-vcodec',
+      'mjpeg',
+      'pipe:1',
+    ],
+    9500,
+  );
+
+  if (jpeg.length > MAX_GLADYS_CAMERA_IMAGE_BYTES) {
+    jpeg = await runFfmpeg(
+      [
+        '-nostdin',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-i',
+        'pipe:0',
+        '-frames:v',
+        '1',
+        '-vf',
+        'scale=min(iw\\,320):-2',
+        '-q:v',
+        '22',
+        '-f',
+        'image2pipe',
+        '-vcodec',
+        'mjpeg',
+        'pipe:1',
+      ],
+      1800,
+      jpeg,
+    );
+  }
+  if (jpeg.length > MAX_GLADYS_CAMERA_IMAGE_BYTES) {
+    throw new Error(
+      'La imagen de la cámara sigue superando el máximo de 150 KB admitido por Gladys.',
+    );
+  }
+  return `image/jpg;base64,${jpeg.toString('base64')}`;
 }
 
 export function mapTuyaDeviceKindForTest(device, spec, override = undefined) {

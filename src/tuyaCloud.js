@@ -158,34 +158,54 @@ export async function getUserDevices(config) {
   const userId = encodeURIComponent(config.user_id);
   const pageSize = 50;
   const allDevices = [];
-  for (let page = 1; page <= 20; page += 1) {
-    const path = `/v1.0/users/${userId}/devices?page_no=${page}&page_size=${pageSize}`;
-    const result = await callTuya(config, 'GET', path, '', accessToken);
-    const batch = Array.isArray(result)
-      ? result
-      : Array.isArray(result?.list)
-        ? result.list
-        : Array.isArray(result?.devices)
-          ? result.devices
-          : [];
-    allDevices.push(...batch);
-    if (batch.length < pageSize) break;
+  // The default listing covers the user's home. Add the explicitly shared list as well,
+  // but do not make discovery fail if this account/API plan does not expose sharing.
+  for (const source of [undefined, 'sharing']) {
+    for (let page = 1; page <= 20; page += 1) {
+      const sourceQuery = source ? '&from=sharing' : '';
+      const path = `/v1.0/users/${userId}/devices?page_no=${page}&page_size=${pageSize}${sourceQuery}`;
+      let result;
+      try {
+        result = await callTuya(config, 'GET', path, '', accessToken);
+      } catch (error) {
+        if (source === 'sharing') break;
+        throw error;
+      }
+      const batch = Array.isArray(result)
+        ? result
+        : Array.isArray(result?.list)
+          ? result.list
+          : Array.isArray(result?.devices)
+            ? result.devices
+            : [];
+      allDevices.push(...batch);
+      if (batch.length < pageSize) break;
+    }
   }
 
-  // Do not return or log local_key or other secrets from Tuya's device-list response.
-  return allDevices
-    .filter((device) => device && typeof device.id === 'string' && device.id.length > 0)
-    .map((device) => ({
-      id: device.id,
-      name: typeof device.name === 'string' ? device.name : '',
-      product_name: typeof device.product_name === 'string' ? device.product_name : '',
-      product_id: typeof device.product_id === 'string' ? device.product_id : '',
-      category: typeof device.category === 'string' ? device.category : '',
-      icon: typeof device.icon === 'string' ? device.icon : '',
-      online: typeof device.online === 'boolean' ? device.online : undefined,
-      status: Array.isArray(device.status) ? device.status : [],
-      sub: device.sub === true,
-    }));
+  // Dedupe home/shared entries and never return local_key or other secrets.
+  const uniqueDevices = new Map();
+  for (const device of allDevices) {
+    if (
+      device &&
+      typeof device.id === 'string' &&
+      device.id.length > 0 &&
+      !uniqueDevices.has(device.id)
+    ) {
+      uniqueDevices.set(device.id, device);
+    }
+  }
+  return [...uniqueDevices.values()].map((device) => ({
+    id: device.id,
+    name: typeof device.name === 'string' ? device.name : '',
+    product_name: typeof device.product_name === 'string' ? device.product_name : '',
+    product_id: typeof device.product_id === 'string' ? device.product_id : '',
+    category: typeof device.category === 'string' ? device.category : '',
+    icon: typeof device.icon === 'string' ? device.icon : '',
+    online: typeof device.online === 'boolean' ? device.online : undefined,
+    status: Array.isArray(device.status) ? device.status : [],
+    sub: device.sub === true,
+  }));
 }
 
 export async function sendDeviceCommands(config, deviceId, commands) {

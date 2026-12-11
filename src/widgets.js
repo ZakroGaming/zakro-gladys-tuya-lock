@@ -480,7 +480,7 @@ export const WIDGETS = {
           'No hay cámaras detectadas. Añade el UID de Smart Life y ejecuta Descubrir.',
         );
       const items = [];
-      for (const device of devices.slice(0, 8)) {
+      for (const device of devices.slice(0, 12)) {
         const extra = {
           description:
             'El directo requiere permisos de Tuya IoT Video Live Stream y una cámara compatible.',
@@ -666,51 +666,59 @@ WIDGETS.tuya_environment_safety = categoryWidget({
 
 WIDGETS.tuya_media_remotes = {
   async get(gladys, context) {
-    const cameras = await legacyCameraWidget.get(gladys, context);
-    const remotes = await legacyIrRfWidget.get(gladys, context);
-    const cameraContent =
-      cameras.components.find((component) => component.type === 'card-list') ||
-      cameras.components.find(
-        (component) => component.type === 'text' && component.variant === 'body',
-      ) ||
-      cameras.components.find(
-        (component) => component.type === 'text' && component.variant === 'caption',
-      );
-    const remoteContent =
-      remotes.components.find((component) => component.type === 'card-list') ||
-      remotes.components.find(
-        (component) => component.type === 'text' && component.variant === 'body',
-      ) ||
-      remotes.components.find(
-        (component) => component.type === 'text' && component.variant === 'caption',
-      );
-    const remoteButtons = remotes.components.filter((component) => component.type === 'button');
-    const quickButton = remoteButtons.find((component) =>
-      /^send_ir_key_/.test(component.action?.key || ''),
+    const cameraResult = await legacyCameraWidget.get(gladys, context);
+    const remoteResult = await legacyIrRfWidget.get(gladys, context);
+    const cameraList = cameraResult.components.find((component) => component.type === 'card-list');
+    const remoteList = remoteResult.components.find((component) => component.type === 'card-list');
+    const cameraItems = Array.isArray(cameraList?.items) ? cameraList.items : [];
+    const remoteItems = Array.isArray(remoteList?.items) ? remoteList.items : [];
+
+    // Camera entries get priority, so a large remote list cannot hide the cameras.
+    const mergedItems = [
+      ...cameraItems.map((item) => ({
+        ...item,
+        subtitle: `Cámara · ${item.subtitle || 'Tuya'}`.slice(0, 80),
+      })),
+      ...remoteItems.map((item) => ({
+        ...item,
+        subtitle: `Mando IR/RF · ${item.subtitle || 'Tuya'}`.slice(0, 80),
+      })),
+    ].slice(0, 12);
+
+    const remoteButtons = remoteResult.components.filter(
+      (component) => component.type === 'button',
     );
+    const quickButtons = remoteButtons
+      .filter((component) => /^send_ir_key_/.test(component.action?.key || ''))
+      .slice(0, 3);
     const selectButton = remoteButtons.find(
       (component) => component.action?.key === 'send_ir_command',
     );
-    const content = [cameraContent, remoteContent].filter(Boolean);
-    const cards = content.filter((component) => component.type === 'card-list');
-    const notices = content
-      .filter((component) => component.type === 'text')
-      .map((component) => String(component.text || '').trim())
-      .filter(Boolean);
-    const noticeText =
-      notices.length > 1
-        ? 'No hay cámaras ni mandos IR/RF disponibles. Añade el UID de Smart Life y ejecuta Descubrir.'
-        : notices[0] || '';
-    return {
-      ttl_seconds: 60,
-      components: [
-        { type: 'text', variant: 'heading', text: 'Cámaras y mandos Tuya' },
-        ...cards,
-        ...(noticeText ? [{ type: 'text', variant: 'body', text: noticeText }] : []),
-        ...(quickButton ? [quickButton] : []),
-        ...(selectButton ? [selectButton] : []),
-      ].slice(0, 7),
-    };
+    const missingMessage =
+      cameraItems.length === 0 && remoteItems.length === 0
+        ? 'No hay cámaras ni mandos IR/RF disponibles. Añade el UID de Smart Life, habilita las API correspondientes y ejecuta Descubrir.'
+        : cameraItems.length === 0
+          ? 'No hay cámaras detectadas. Comprueba el UID, la lista de dispositivos y los permisos de vídeo de Tuya.'
+          : remoteItems.length === 0
+            ? 'No hay mandos IR/RF listados. Los controles RF dependen de que Tuya exponga una API compatible.'
+            : 'Las imágenes de las cámaras se actualizan en los dispositivos de tipo cámara de Gladys. El enlace HLS abre el directo fuera de esta tarjeta.';
+    const components = [{ type: 'text', variant: 'heading', text: 'Cámaras y mandos Tuya' }];
+    if (mergedItems.length > 0) {
+      components.push({ type: 'card-list', display: 'grid', items: mergedItems });
+      components.push({
+        type: 'text',
+        variant: 'caption',
+        text:
+          mergedItems.length === 12 && cameraItems.length + remoteItems.length > 12
+            ? `Mostrando 12 de ${cameraItems.length + remoteItems.length} elementos. Para ver imágenes, añade las cámaras desde el selector nativo de cámaras de Gladys.`
+            : missingMessage,
+      });
+    } else {
+      components.push({ type: 'text', variant: 'body', text: missingMessage });
+    }
+    components.push(...quickButtons);
+    if (selectButton) components.push(selectButton);
+    return { ttl_seconds: 30, components: components.slice(0, 8) };
   },
   async action(gladys, context) {
     if (typeof legacyIrRfWidget.action !== 'function') {

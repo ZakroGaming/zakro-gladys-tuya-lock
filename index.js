@@ -11,8 +11,10 @@ import {
 } from './src/devices/index.js';
 import { clearLatestTuyaLockStatus, recordTuyaLockStatus } from './src/devices/tuyaLock.js';
 import {
+  captureTuyaCameraImage,
   clearTuyaDeviceRegistry,
   discoverTuyaDevices,
+  getTuyaCameraDevices,
   isManagedTuyaDevice,
   pollTuyaDevice,
   setTuyaDeviceValue,
@@ -24,6 +26,44 @@ import { localizeWidgetContent } from './src/i18n.js';
 const gladys = new GladysIntegration();
 let config = normalizeConfig();
 const pollDevice = createPoller();
+let cameraSnapshotTimer;
+let cameraSnapshotCycleActive = false;
+
+async function publishTuyaCameraSnapshots() {
+  if (cameraSnapshotCycleActive) return;
+  const cameras = getTuyaCameraDevices();
+  if (cameras.length === 0) return;
+  cameraSnapshotCycleActive = true;
+  try {
+    // Capture cameras concurrently so later devices are not perpetually stale
+    // when an account contains several cameras.
+    await Promise.allSettled(
+      cameras.map(async (camera) => {
+        try {
+          const image = await captureTuyaCameraImage(config, camera);
+          await gladys.publishCameraImage(camera.external_id, image);
+        } catch (error) {
+          logger.warn(
+            `Tuya camera snapshot failed for device ${camera.id.slice(0, 6)}: ${clearTuyaCredentialsFromError(error)}`,
+          );
+        }
+      }),
+    );
+  } finally {
+    cameraSnapshotCycleActive = false;
+  }
+}
+
+function restartTuyaCameraSnapshots() {
+  if (cameraSnapshotTimer) clearInterval(cameraSnapshotTimer);
+  cameraSnapshotTimer = undefined;
+  if (getTuyaCameraDevices().length === 0) return;
+  // A snapshot is pushed on startup and then every 30 seconds. This is well
+  // under Gladys' limit of 12 images/minute/camera and keeps the camera widget fresh.
+  void publishTuyaCameraSnapshots();
+  cameraSnapshotTimer = setInterval(() => void publishTuyaCameraSnapshots(), 30_000);
+  cameraSnapshotTimer.unref?.();
+}
 
 async function publishDiscovery() {
   const lockDevices = buildDiscoveredDevices(gladys, config);
@@ -35,6 +75,7 @@ async function publishDiscovery() {
     logger.warn(`Tuya account discovery failed: ${clearTuyaCredentialsFromError(error)}`);
   }
   await gladys.publishDiscoveredDevices([...lockDevices, ...otherDevices]);
+  restartTuyaCameraSnapshots();
   refreshWidgets(gladys);
 }
 
@@ -53,6 +94,8 @@ gladys.onScanRequest(async () => {
   logger.info('Discovery requested');
   await publishDiscovery();
 });
+
+gladys.onGetImage(async (device) => captureTuyaCameraImage(config, device));
 
 gladys.onPoll(async (device) => {
   if (isManagedTuyaDevice(device)) {
@@ -159,6 +202,8 @@ gladys.on('connected', async () => {
 
 gladys.handleShutdown((signal) => {
   logger.info(`Received ${signal}; shutting down cleanly`);
+  if (cameraSnapshotTimer) clearInterval(cameraSnapshotTimer);
+  cameraSnapshotTimer = undefined;
   clearTokenCache();
   clearTuyaDeviceRegistry();
 });

@@ -58,6 +58,47 @@ test('water leak and smoke alerts map true/alarm values to a binary state', () =
   );
 });
 
+test('Tuya category sp is auto-classified as a camera', () => {
+  assert.equal(
+    mapTuyaDeviceKindForTest(
+      { id: 'camera-1', name: 'IP device', category: 'sp' },
+      { category: 'sp' },
+    ),
+    'camera',
+  );
+});
+
+test('Tuya documented category codes classify common device groups', () => {
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'fan-1', name: 'Device' }, { category: 'fsd' }),
+    'fan',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'door-1', name: 'Device' }, { category: 'mcs' }),
+    'contact',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'water-1', name: 'Device' }, { category: 'sj' }),
+    'leak',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'light-1', name: 'Device' }, { category: 'xdd' }),
+    'light',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'plug-1', name: 'Device' }, { category: 'pc' }),
+    'plug',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'button-1', name: 'Device' }, { category: 'sos' }),
+    'button',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'co2-1', name: 'Device' }, { category: 'co2bj' }),
+    'air_quality',
+  );
+});
+
 test('IR/RF and camera types can be selected with explicit device overrides', () => {
   assert.equal(
     mapTuyaDeviceKindForTest(

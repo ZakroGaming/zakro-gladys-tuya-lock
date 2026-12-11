@@ -83,6 +83,7 @@ test('linked-account device list is sanitized and does not expose local keys', a
     assert.equal(result[0].id, 'device-1');
     assert.equal(Object.hasOwn(result[0], 'local_key'), false);
     assert.ok(requests.some((request) => request.url.includes('/v1.0/users/test-user/devices')));
+    assert.ok(requests.some((request) => request.url.includes('from=sharing')));
   } finally {
     globalThis.fetch = originalFetch;
     clearTokenCache();
