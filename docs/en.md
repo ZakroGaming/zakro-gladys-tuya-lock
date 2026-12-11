@@ -1,34 +1,55 @@
-# Zakro Tuya Bluetooth Lock
+# Zakro Tuya for Gladys
 
-## Status and features
+## What this version does
 
-This external Gladys integration reads status from a Tuya Bluetooth Cabinet Lock connected through a Tuya gateway and provides a **Unlock** push button.
+- Keeps the lock card focused on battery, recent Tuya Cloud connectivity, automatic-lock setting when reported, and a warning only when low battery is reported.
+- Discovers other devices from the Smart Life account linked to Tuya IoT.
+- Maps on/off and brightness controls when the device specification declares them.
+- Maps supported battery, smoke, water-leak, motion, contact, temperature, humidity, CO₂, PM2.5, VOC, air-quality, and electrical measurements when reported.
+- Supports per-device type/name overrides in JSON.
+- Adds a Tuya devices overview widget for the Gladys dashboard.
 
-Read-only features are battery (`residual_electricity`), automatic-lock setting (`automatic_lock`), and low-battery alert (`alarm_lock`) when Tuya reports valid values.
+## Setup
 
-## Requirements and configuration
+1. Create a Smart Home project in Tuya IoT, enable the required services, and link the Smart Life app account.
+2. Keep the existing lock ID in `Lock device ID`.
+3. Enter the linked Smart Life account UID in `Smart Life / Tuya user UID`.
+4. Save the settings and open the integration's Discovery tab.
+5. Review the discovered devices in Gladys and assign them to rooms.
+6. Add the `Tuya devices` widget to the dashboard if you want an overview.
 
-- Gladys Assistant 5.1.0 or newer.
-- A Tuya IoT Smart Home project, with the Smart Life app account linked and the required API services enabled.
-- The project's Access ID, Access Secret, matching data center, and the real device ID from Tuya IoT. `gumrixyt` is the product ID, not the device ID.
+The integration uses `GET /v1.0/users/{uid}/devices` to list devices, `GET /v1.0/iot-03/devices/{device_id}/specification` to inspect functions, and `GET /v1.0/iot-03/devices/{device_id}/status` to read states. Only commands declared in a device's Tuya specification are exposed.
 
-Enter these values in the integration's Configuration tab, leave the polling interval at 300 seconds, save, and click **Test Tuya connection**.
+## Classify a device as a light or a plug
 
-## Unlock button
+Use `Device type overrides (JSON)` with a JSON object keyed by each **real Tuya device ID**. Example:
 
-When pressed, the integration requests a temporary ticket from Tuya and calls `POST /v1.0/smart-lock/devices/{device_id}/password-free/door-operate` with `open: true`. Tuya documents this API for Bluetooth locks exposing `remote_no_dp_key` or `remote_no_dp_setkey`; this lock's diagnostic reports both codes.
+```json
+{
+  "TUYA_LIGHT_DEVICE_ID": { "type": "light", "name": "Desk light" },
+  "TUYA_PLUG_DEVICE_ID": { "type": "plug", "name": "TV plug" },
+  "TUYA_CEILING_FAN_ID": {
+    "type": "fan",
+    "name": "Ceiling fan",
+    "controls": { "switch_led": "light", "switch": "fan" }
+  }
+}
+```
 
-Pressing the button sends a real unlock request. Only press it when you intend to unlock the lock. A successful API response means Tuya accepted the command; it does not by itself prove the latch physically moved.
+Allowed types: `auto`, `light`, `plug`, `switch`, `fan`, `smoke`, `alarm`, `air_quality`, `leak`, `motion`, `contact`, `sensor`, `camera`, `ir_rf`, `button`, and `ignore`. For multi-channel devices, `controls` can map an exact function code to `light`, `plug`, `switch`, or `fan`. The code must exist in the device's Tuya specification.
 
-This version **does not remotely lock** the device: Tuya documents `open: false` remote locking only for all-in-one Wi-Fi locks. It also does not manage access codes, cards, fingerprints, or users.
+Replace the example IDs with real device IDs from Tuya IoT. Do not leave the example placeholders in the configuration.
+
+## Limitations
+
+- Availability depends on each model's reported Tuya codes and your cloud project permissions.
+- A device with no mapped function remains visible with a neutral placeholder; no state is invented.
+- Tuya camera live video and snapshots are not implemented in this version. They require the camera-specific video APIs and permissions.
+- IR/RF hubs can be discovered, but remote lists, learned codes, and remote keys require a separate implementation of Tuya's IR/RF service.
+- Zigbee buttons are event devices; status polling cannot guarantee immediate button events or remote button presses.
+- Smoke, alarm, and water sensors only show states actually exposed by Tuya. Do not use this integration as the sole safety system.
+- This version does not remotely lock the Bluetooth lock. The existing unlock action remains, but actual support depends on the lock model and enabled Tuya API.
 
 ## Troubleshooting
 
-- For authentication failures, check Access ID, Access Secret, the Gladys host clock, and the selected data center.
-- For API permission errors on the button, verify that the smart-lock API services are authorized for the Tuya IoT project.
-- If Tuya reports remote unlock is disabled, check the remote-unlock option in Smart Life and the device's compatibility.
-- Never share the Access Secret, tokens, temporary tickets, or passwords in logs or GitHub.
-
-## Dashboard card
-
-Add the **Tuya Lock** widget to a Gladys dashboard. It shows the latest battery value and the most recently polled Tuya status fields, plus a confirmation-protected **Unlock** button. The current Tuya status API response does not provide a confirmed door locked/unlocked state, gateway online state, or last-access event for this model, so the widget labels those fields as unavailable rather than guessing.
+If other devices are missing, confirm the UID belongs to the Smart Life account linked to the Tuya IoT project, confirm the data center, and check permissions for device listing, specifications, status and commands. Save the configuration, run Discovery, and inspect integration logs if a request fails.

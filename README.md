@@ -1,37 +1,19 @@
-# Zakro Gladys Tuya Bluetooth Lock
+# Zakro Tuya for Gladys — multi-device update
 
-Integración externa de Gladys Assistant para una cerradura Tuya Bluetooth Cabinet Lock (`product_id: gumrixyt`) enlazada a través de un hub Tuya.
+This update streamlines the Bluetooth lock widget and adds optional discovery for the other devices in a linked Smart Life account.
 
-## Funciones
+## Changes
 
-- Lectura de batería (`residual_electricity`).
-- Lectura del bloqueo automático (`automatic_lock`).
-- Aviso de batería baja (`alarm_lock`).
-- Botón de acción **Desbloquear** mediante la API oficial de cerraduras Tuya: primero solicita un ticket temporal y después llama a `password-free/door-operate` con `open: true`.
+- Removes unsupported door state, gateway, and last-access rows from the lock card.
+- Shows the low-battery warning only when Tuya reports `alarm_lock = low_battery`.
+- Adds a second dashboard widget listing discovered Tuya devices.
+- Adds account-wide device discovery via the linked Smart Life UID.
+- Adds model-spec-based on/off controls, light brightness, numeric fan speed, and common sensor mappings.
+- Adds JSON overrides to rename/classify devices, including plug-as-light and separate light/fan channels.
+- Fixes widget manifest descriptions to remain within Gladys's 100-character limit.
 
-## Limitaciones importantes
+## Limitations
 
-- El botón de desbloqueo solo se debe pulsar intencionadamente por el usuario. Al probarlo en Gladys se envía una orden real a la cerradura.
-- No se ofrece bloqueo remoto: Tuya documenta `open: false` solo para cerraduras Wi-Fi integradas; este modelo es Bluetooth.
-- No se administran códigos, tarjetas, huellas ni usuarios.
-- El éxito de la API significa que Tuya aceptó la orden; no garantiza por sí solo que el pestillo se haya movido físicamente.
-- Los códigos de acceso, `Access Secret`, tokens y tickets temporales no deben subirse al repositorio ni incluirse en logs.
+This is not full support for every Tuya product. Camera streams/snapshots and the dedicated IR/RF remote APIs require additional work. Zigbee buttons may be event-only and are not reliably handled by status polling. Alarm, smoke, leak, and air-quality functions depend on each device's exposed specification and cloud permissions. Never rely on this integration as the sole home safety system.
 
-## Requisitos
-
-- Gladys Assistant 5.1.0 o posterior.
-- Node.js 22 o posterior para desarrollo.
-- Proyecto Tuya IoT de tipo Smart Home, cuenta Smart Life vinculada y servicios API necesarios habilitados.
-- Tuya Access ID, Access Secret, centro de datos correcto y el ID real de la cerradura en Tuya IoT. `gumrixyt` es el product ID, no el ID del dispositivo.
-
-## Desarrollo
-
-```bash
-npm ci
-npm run format:check
-npm run lint
-npm test
-npm audit --omit=dev
-```
-
-La integración se publica como imagen multi-arquitectura en GitHub Container Registry mediante GitHub Actions. Utiliza primero una etiqueta de prueba (`test`) y comprueba la conexión de tu propio dispositivo antes de publicar una versión estable.
+See `docs/es.md` for the Spanish setup guide.

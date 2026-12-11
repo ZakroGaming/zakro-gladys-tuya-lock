@@ -6,15 +6,18 @@ All notable changes to this project will be documented here.
 
 ### Added
 
-- One-press **Desbloquear** button using Tuya's official temporary-ticket and password-free remote-unlock API.
-- Automated API test with mocked responses; tests do not contact Tuya or a physical lock.
+- Optional discovery of devices linked to a Smart Life account using the Tuya user UID.
+- Model-spec-based device features for common on/off controls, light brightness, numeric fan speed, batteries, and common environment/security sensors.
+- JSON device type/name overrides and a Tuya devices overview dashboard widget.
 
 ### Changed
 
-- Updated the integration manifest and README to describe the actual Bluetooth-lock features and limitations.
+- Simplified the lock dashboard card and removed unavailable door state, gateway state, and last-access rows.
+- Show a low-battery alert only when Tuya reports the low-battery code.
+- Shortened widget descriptions to satisfy Gladys manifest validation.
 
 ### Security
 
-- No remote-lock command is sent for this Bluetooth lock; Tuya documents remote locking through this API only for all-in-one Wi-Fi locks.
-- Temporary unlock tickets are not logged or persisted by the integration.
-- Credentials remain in Gladys' secret configuration field and must not be committed to source control.
+- Generic writes are restricted to function codes returned by the device specification.
+- Device list responses are sanitized before caching; Tuya local keys are not logged or persisted by the discovery layer.
+- Camera streaming, IR/RF learned-key control, and immediate Zigbee button events are not claimed as supported in this version.

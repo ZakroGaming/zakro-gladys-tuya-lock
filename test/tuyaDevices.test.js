@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizeConfig, parseDeviceOverrides } from '../src/config.js';
+import { mapTuyaDeviceKindForTest, mapTuyaSensorForTest } from '../src/devices/tuyaDevices.js';
+
+test('configuration stores optional Smart Life UID and JSON type overrides', () => {
+  const config = normalizeConfig({
+    user_id: ' smart-life-uid ',
+    device_overrides_json: '{"lamp-id":{"type":"light","name":"Luz escritorio"}}',
+  });
+  assert.equal(config.user_id, 'smart-life-uid');
+  const overrides = parseDeviceOverrides(config.device_overrides_json);
+  assert.equal(overrides['lamp-id'].type, 'light');
+  assert.equal(overrides['lamp-id'].name, 'Luz escritorio');
+});
+
+test('invalid override JSON and unknown device types are rejected clearly', () => {
+  assert.throws(() => parseDeviceOverrides('{broken'), /valid JSON/);
+  assert.throws(
+    () => parseDeviceOverrides('{"device":{"type":"made_up"}}'),
+    /Unknown override type/,
+  );
+});
+
+test('Tuya light category is auto-classified as a light', () => {
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'a', name: 'Desk lamp', category: 'dj' }, { category: 'dj' }),
+    'light',
+  );
+});
+
+test('a manual override can classify a Tuya plug as a light', () => {
+  assert.equal(
+    mapTuyaDeviceKindForTest(
+      { id: 'a', name: 'Smart plug', category: 'cz' },
+      { category: 'cz' },
+      { type: 'light' },
+    ),
+    'light',
+  );
+});
+
+test('temperature values are scaled using Tuya specification metadata', () => {
+  assert.equal(
+    mapTuyaSensorForTest('temp_current', 237, {
+      type: 'Integer',
+      values: '{"min":-2000,"max":10000,"scale":1}',
+    }),
+    23.7,
+  );
+});
+
+test('water leak and smoke alerts map true/alarm values to a binary state', () => {
+  assert.equal(mapTuyaSensorForTest('water_leak', true, { type: 'Boolean', values: '{}' }), 1);
+  assert.equal(
+    mapTuyaSensorForTest('smoke_sensor_state', 'alarm', { type: 'Enum', values: '{}' }),
+    1,
+  );
+});

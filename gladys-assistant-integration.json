@@ -3,55 +3,40 @@
   "type": "device",
   "name": "Zakro Tuya Bluetooth Lock",
   "description": {
-    "en": "Read-only monitoring for Tuya Bluetooth cabinet locks connected through a Tuya gateway.",
-    "fr": "Surveillance en lecture seule des serrures Bluetooth Tuya reliées à une passerelle Tuya."
+    "en": "Tuya Smart Life integration for a Bluetooth lock and compatible cloud devices.",
+    "fr": "Intégration Tuya Smart Life pour une serrure Bluetooth et des appareils cloud compatibles."
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/zakrogaming/zakro-gladys-tuya-lock:1.0.0",
-  "gladys_version": "\u003e=5.1.0",
+  "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/ZakroGaming/zakro-gladys-tuya-lock/main/cover.png",
-  "categories": ["security"],
+  "categories": ["security", "lighting", "environment"],
   "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": {
-        "en": "Connect Tuya IoT",
-        "fr": "Connecter Tuya IoT"
-      },
+      "label": { "en": "Connect Tuya IoT", "fr": "Connecter Tuya IoT" },
       "description": {
-        "en": "Create a Smart Home project on Tuya IoT Platform, link your Smart Life account, enable IoT Core, and copy the project Access ID and Access Secret. This version adds a one-press remote unlock for compatible Bluetooth locks; remote locking is not supported.",
-        "fr": "Créez un projet Smart Home sur Tuya IoT, associez votre compte Smart Life, activez IoT Core et copiez Access ID et Access Secret. Cette version permet un déverrouillage distant ponctuel pour les serrures Bluetooth compatibles ; le verrouillage distant n\u0027est pas pris en charge."
+        "en": "Link Smart Life in Tuya IoT. This integration reads device specifications and statuses; unsupported device-specific services need extra work.",
+        "fr": "Associez Smart Life dans Tuya IoT. L'intégration lit les états et spécifications ; certains services nécessitent un travail supplémentaire."
       },
       "links": [
         {
           "url": "https://iot.tuya.com/",
-          "label": {
-            "en": "Tuya IoT Platform",
-            "fr": "Plateforme Tuya IoT"
-          }
+          "label": { "en": "Tuya IoT Platform", "fr": "Plateforme Tuya IoT" }
         },
         {
-          "url": "https://developer.tuya.com/en/docs/cloud/1ef1a3044b?id=Kconf2usgnfwo",
-          "label": {
-            "en": "Device status API",
-            "fr": "API d\u0027état de l\u0027appareil"
-          }
+          "url": "https://developer.tuya.com/en/docs/cloud/ad2823ae46?id=Kconjtzq1vk1q",
+          "label": { "en": "Get user's device list", "fr": "Liste des appareils de l'utilisateur" }
         }
       ]
     },
     {
       "key": "client_id",
       "type": "string",
-      "label": {
-        "en": "Tuya Access ID / Client ID",
-        "fr": "Tuya Access ID / Client ID"
-      },
-      "placeholder": {
-        "en": "Paste the Access ID",
-        "fr": "Collez l\u0027Access ID"
-      },
+      "label": { "en": "Tuya Access ID / Client ID", "fr": "Tuya Access ID / Client ID" },
+      "placeholder": { "en": "Paste the Access ID", "fr": "Collez l'Access ID" },
       "required": true
     },
     {
@@ -61,104 +46,92 @@
         "en": "Tuya Access Secret / Client Secret",
         "fr": "Tuya Access Secret / Client Secret"
       },
-      "placeholder": {
-        "en": "Paste the Access Secret",
-        "fr": "Collez l\u0027Access Secret"
-      },
+      "placeholder": { "en": "Paste the Access Secret", "fr": "Collez l'Access Secret" },
       "required": true
     },
     {
       "key": "api_url",
       "type": "select",
-      "label": {
-        "en": "Tuya data center",
-        "fr": "Centre de données Tuya"
-      },
+      "label": { "en": "Tuya data center", "fr": "Centre de données Tuya" },
       "description": {
-        "en": "Choose the same data center shown in your Tuya IoT project.",
-        "fr": "Choisissez le même centre de données que celui indiqué dans votre projet Tuya IoT."
+        "en": "Select the same data center shown in the Tuya IoT project.",
+        "fr": "Sélectionnez le même centre de données que dans le projet Tuya IoT."
       },
       "required": true,
       "default": "https://openapi.tuyaeu.com",
       "options": [
         {
           "value": "https://openapi.tuyaeu.com",
-          "label": {
-            "en": "Central Europe",
-            "fr": "Europe centrale"
-          }
+          "label": { "en": "Central Europe", "fr": "Europe centrale" }
         },
         {
           "value": "https://openapi-weaz.tuyaeu.com",
-          "label": {
-            "en": "Western Europe",
-            "fr": "Europe occidentale"
-          }
+          "label": { "en": "Western Europe", "fr": "Europe occidentale" }
         },
         {
           "value": "https://openapi.tuyaus.com",
-          "label": {
-            "en": "Western America",
-            "fr": "Amérique de l\u0027Ouest"
-          }
+          "label": { "en": "Western America", "fr": "Amérique de l'Ouest" }
         },
         {
           "value": "https://openapi-ueaz.tuyaus.com",
-          "label": {
-            "en": "Eastern America",
-            "fr": "Amérique de l\u0027Est"
-          }
+          "label": { "en": "Eastern America", "fr": "Amérique de l'Est" }
         },
-        {
-          "value": "https://openapi.tuyacn.com",
-          "label": {
-            "en": "China",
-            "fr": "Chine"
-          }
-        },
-        {
-          "value": "https://openapi.tuyain.com",
-          "label": {
-            "en": "India",
-            "fr": "Inde"
-          }
-        },
+        { "value": "https://openapi.tuyacn.com", "label": { "en": "China", "fr": "Chine" } },
+        { "value": "https://openapi.tuyain.com", "label": { "en": "India", "fr": "Inde" } },
         {
           "value": "https://openapi-sg.iotbing.com",
-          "label": {
-            "en": "Singapore",
-            "fr": "Singapour"
-          }
+          "label": { "en": "Singapore", "fr": "Singapour" }
         }
       ]
     },
     {
       "key": "device_id",
       "type": "string",
+      "label": { "en": "Lock device ID", "fr": "ID de la serrure" },
+      "description": {
+        "en": "The Tuya device ID of the Bluetooth lock used by the lock card. Not the product ID gumrixyt.",
+        "fr": "L'ID Tuya de la serrure Bluetooth utilisée par la carte. Ce n'est pas le product ID gumrixyt."
+      },
+      "placeholder": { "en": "Lock device ID", "fr": "ID de la serrure" },
+      "required": true
+    },
+    {
+      "key": "user_id",
+      "type": "string",
+      "label": { "en": "Smart Life / Tuya user UID", "fr": "UID utilisateur Smart Life / Tuya" },
+      "description": {
+        "en": "Optional. Add the linked Smart Life user UID to discover other devices in that account.",
+        "fr": "Facultatif. Ajoutez l'UID Smart Life associé pour découvrir les autres appareils du compte."
+      },
+      "placeholder": { "en": "UID from the linked app account", "fr": "UID du compte associé" },
+      "required": false,
+      "default": ""
+    },
+    {
+      "key": "device_overrides_json",
+      "type": "string",
       "label": {
-        "en": "Tuya device ID",
-        "fr": "ID de l\u0027appareil Tuya"
+        "en": "Device type overrides (JSON)",
+        "fr": "Types d'appareils personnalisés (JSON)"
       },
       "description": {
-        "en": "The device ID shown on Tuya IoT Platform after linking the Smart Life app account. This is not the product ID gumrixyt.",
-        "fr": "L\u0027ID de l\u0027appareil affiché sur Tuya IoT après avoir associé le compte Smart Life. Ce n\u0027est pas le product ID gumrixyt."
+        "en": "Optional JSON by device ID for renaming or classifying a Tuya device as light, plug, fan, sensor, etc.",
+        "fr": "JSON facultatif par ID pour renommer ou classer un appareil Tuya : lumière, prise, ventilateur, capteur, etc."
       },
-      "placeholder": {
-        "en": "Device ID from Tuya IoT",
-        "fr": "ID de l\u0027appareil dans Tuya IoT"
-      },
-      "required": true
+      "placeholder": { "en": "{}", "fr": "{}" },
+      "required": false,
+      "default": "{}"
     },
     {
       "key": "poll_frequency",
       "type": "number",
       "label": {
         "en": "Refresh interval (seconds)",
-        "fr": "Intervalle d\u0027actualisation (secondes)"
+        "fr": "Intervalle d'actualisation (secondes)"
       },
       "description": {
-        "en": "How often the lock status is queried. One minute minimum; 300 seconds is recommended to begin.",
-        "fr": "Fréquence de lecture de l\u0027état de la serrure. Minimum une minute ; 300 secondes est recommandé au début."
+        "en": "How often the lock and discovered device states are queried. Minimum 60 seconds.",
+        "fr": "Fréquence de lecture des états de la serrure et des appareils. Minimum 60 secondes."
       },
       "required": true,
       "default": 300,
@@ -169,28 +142,31 @@
   "actions": [
     {
       "key": "test_connection",
-      "label": {
-        "en": "Test Tuya connection",
-        "fr": "Tester la connexion Tuya"
-      },
+      "label": { "en": "Test Tuya connection", "fr": "Tester la connexion Tuya" },
       "timeout_seconds": 30
     }
   ],
   "widgets": [
     {
-      "label": {
-        "fr": "Serrure Tuya",
-        "en": "Tuya Lock",
-        "es": "Cerradura Tuya"
-      },
+      "label": { "en": "Cerradura Tuya", "es": "Cerradura Tuya", "fr": "Serrure Tuya" },
       "icon": "lock",
       "key": "tuya_lock_card",
       "description": {
-        "fr": "Carte de tableau de bord pour la serrure Bluetooth Tuya : batterie, état disponible et déverrouillage confirmé.",
-        "en": "Dashboard card for the Tuya Bluetooth lock: battery, available status and a confirmed unlock action.",
-        "es": "Tarjeta del panel para la cerradura Bluetooth Tuya: batería, estados disponibles y acción de desbloqueo con confirmación."
+        "en": "Tuya lock card with battery, relevant alerts and an unlock button.",
+        "es": "Tarjeta de cerradura: batería, avisos importantes y botón de desbloqueo.",
+        "fr": "Carte serrure : batterie, alertes utiles et bouton de déverrouillage."
       },
       "action_timeout_seconds": 30
+    },
+    {
+      "label": { "en": "Tuya devices", "es": "Dispositivos Tuya", "fr": "Appareils Tuya" },
+      "icon": "layout-grid",
+      "key": "tuya_devices_overview",
+      "description": {
+        "en": "Overview of detected Tuya devices and available features.",
+        "es": "Resumen de dispositivos Tuya detectados y funciones disponibles.",
+        "fr": "Aperçu des appareils Tuya détectés et des fonctions disponibles."
+      }
     }
   ]
 }

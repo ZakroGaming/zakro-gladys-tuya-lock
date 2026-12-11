@@ -1,22 +1,14 @@
 import { createLogger, WIDGET_COLORS } from '@gladysassistant/integration-sdk';
 import { clearTuyaCredentialsFromError, hasTuyaCredentials } from './config.js';
 import { getLatestTuyaLockStatus } from './devices/tuyaLock.js';
+import { getTuyaDeviceSummaries } from './devices/tuyaDevices.js';
 import { unlockTuyaLock } from './tuyaCloud.js';
 
-const logger = createLogger({ name: 'tuya-lock-card' });
-const WIDGET_KEY = 'tuya_lock_card';
+const logger = createLogger({ name: 'tuya-widgets' });
+const LOCK_WIDGET_KEY = 'tuya_lock_card';
+const FLEET_WIDGET_KEY = 'tuya_devices_overview';
 const UNLOCK_ACTION = 'unlock_tuya_lock';
 const DEVICE_TYPE = 'tuya-bluetooth-lock';
-
-function formatAutoLock(snapshot) {
-  if (!snapshot || snapshot.automaticLock === undefined) return 'Sin datos';
-  return snapshot.automaticLock === 1 ? 'Activado' : 'Desactivado';
-}
-
-function formatLowBattery(snapshot) {
-  if (!snapshot || snapshot.batteryLow === undefined) return 'Sin datos';
-  return snapshot.batteryLow === 1 ? 'Sí' : 'No';
-}
 
 function isSnapshotFresh(snapshot, config) {
   if (!snapshot || !Number.isFinite(snapshot.receivedAt)) return false;
@@ -24,8 +16,28 @@ function isSnapshotFresh(snapshot, config) {
   return Date.now() - snapshot.receivedAt <= Math.max(intervalMs * 2, 10 * 60 * 1000);
 }
 
+function typeLabel(kind) {
+  const labels = {
+    light: 'Luz',
+    plug: 'Enchufe',
+    switch: 'Interruptor',
+    fan: 'Ventilador',
+    smoke: 'Detector de humo',
+    alarm: 'Alarma',
+    air_quality: 'Calidad del aire',
+    leak: 'Detector de agua',
+    motion: 'Movimiento',
+    contact: 'Puerta o ventana',
+    sensor: 'Sensor Tuya',
+    camera: 'Cámara · vídeo por integrar',
+    ir_rf: 'Hub IR/RF · mandos por integrar',
+    button: 'Pulsador',
+  };
+  return labels[kind] || 'Dispositivo Tuya';
+}
+
 export const WIDGETS = {
-  [WIDGET_KEY]: {
+  [LOCK_WIDGET_KEY]: {
     async get(gladys, { config }) {
       if (!hasTuyaCredentials(config)) {
         return {
@@ -34,7 +46,7 @@ export const WIDGETS = {
             {
               type: 'text',
               variant: 'body',
-              text: 'Configura las credenciales de Tuya y el ID de la cerradura en la integración.',
+              text: 'Configura Tuya y el ID de la cerradura en la integración.',
             },
           ],
         };
@@ -45,51 +57,33 @@ export const WIDGETS = {
       const ids = gladys.externalIds(DEVICE_TYPE, config.device_id);
       const rows = [
         {
-          label: 'Estado de puerta',
-          icon: 'lock',
-          value: 'No disponible en la API de estados',
-          color: WIDGET_COLORS.NEUTRAL,
-        },
-        {
-          label: 'Pasarela',
-          icon: 'wifi',
-          value: 'Estado no expuesto por la API',
-          color: WIDGET_COLORS.NEUTRAL,
-        },
-        {
           label: 'Conexión Tuya Cloud',
           icon: 'cloud',
           value: fresh ? 'En línea' : 'Sin datos recientes',
           color: fresh ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.WARNING,
         },
-        {
+      ];
+
+      if (fresh && snapshot.automaticLock !== undefined) {
+        rows.push({
           label: 'Bloqueo automático',
           icon: 'key-round',
-          value: fresh ? formatAutoLock(snapshot) : 'Sin datos recientes',
-          color: fresh ? WIDGET_COLORS.INFO : WIDGET_COLORS.NEUTRAL,
-        },
-        {
-          label: 'Batería baja',
+          value: snapshot.automaticLock === 1 ? 'Activado' : 'Desactivado',
+          color: WIDGET_COLORS.INFO,
+        });
+      }
+      if (fresh && snapshot.batteryLow === 1) {
+        rows.push({
+          label: 'Aviso de batería baja',
           icon: 'alert-triangle',
-          value: fresh ? formatLowBattery(snapshot) : 'Sin datos recientes',
-          color: fresh && snapshot.batteryLow === 1 ? WIDGET_COLORS.WARNING : WIDGET_COLORS.NEUTRAL,
-        },
-        {
-          label: 'Último acceso',
-          icon: 'clock',
-          value: 'No disponible en la API de estados',
-          color: WIDGET_COLORS.NEUTRAL,
-        },
-      ];
+          value: 'Cambia las pilas',
+          color: WIDGET_COLORS.WARNING,
+        });
+      }
 
       return {
         ttl_seconds: 30,
         components: [
-          {
-            type: 'text',
-            variant: 'heading',
-            text: 'CERRADURA TUYA',
-          },
           {
             type: 'value',
             label: 'Batería',
@@ -97,31 +91,21 @@ export const WIDGETS = {
             device_feature: ids.feature('battery'),
             color: WIDGET_COLORS.INFO,
           },
-          {
-            type: 'status',
-            items: rows,
-          },
+          { type: 'status', items: rows },
           {
             type: 'button',
             label: 'Desbloquear',
             icon: 'unlock',
             style: 'primary',
-            action: {
-              key: UNLOCK_ACTION,
-              confirm: true,
-            },
+            action: { key: UNLOCK_ACTION, confirm: true },
           },
         ],
       };
     },
 
     async action(gladys, { actionKey, config }) {
-      if (actionKey !== UNLOCK_ACTION) {
-        throw new Error(`Unknown widget action: ${actionKey}`);
-      }
-      if (!hasTuyaCredentials(config)) {
-        throw new Error('Configura primero la conexión con Tuya.');
-      }
+      if (actionKey !== UNLOCK_ACTION) throw new Error(`Unknown widget action: ${actionKey}`);
+      if (!hasTuyaCredentials(config)) throw new Error('Configura primero la conexión con Tuya.');
       logger.info('Dashboard unlock action requested; waiting for Tuya response.');
       try {
         await unlockTuyaLock(config);
@@ -139,10 +123,51 @@ export const WIDGETS = {
       };
     },
   },
+
+  [FLEET_WIDGET_KEY]: {
+    async get() {
+      const devices = getTuyaDeviceSummaries();
+      if (devices.length === 0) {
+        return {
+          ttl_seconds: 30,
+          components: [
+            {
+              type: 'text',
+              variant: 'body',
+              text: 'Configura el UID de Smart Life en Tuya IoT y ejecuta Descubrir para importar tus dispositivos.',
+            },
+          ],
+        };
+      }
+
+      const items = devices.slice(0, 8).map((device) => {
+        const details = [];
+        if (device.featureCount > 0) details.push(`${device.featureCount} funciones`);
+        if (device.battery !== undefined) details.push(`Batería ${device.battery}%`);
+        return {
+          title: device.name,
+          subtitle: typeLabel(device.kind),
+          badge: {
+            text: device.online === false ? 'Fuera de línea' : 'Detectado',
+            color: device.online === false ? WIDGET_COLORS.DANGER : WIDGET_COLORS.SUCCESS,
+          },
+          description:
+            details.join(' · ') ||
+            'Dispositivo detectado; las funciones dependen de su especificación Tuya.',
+        };
+      });
+
+      return {
+        ttl_seconds: 30,
+        components: [
+          { type: 'text', variant: 'heading', text: 'DISPOSITIVOS TUYA' },
+          { type: 'card-list', display: 'list', items },
+        ],
+      };
+    },
+  },
 };
 
 export function refreshWidgets(gladys) {
-  for (const key of Object.keys(WIDGETS)) {
-    gladys.requestWidgetRefresh(key);
-  }
+  for (const key of Object.keys(WIDGETS)) gladys.requestWidgetRefresh(key);
 }

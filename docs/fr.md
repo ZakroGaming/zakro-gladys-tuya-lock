@@ -1,34 +1,44 @@
-# Zakro Tuya Bluetooth Lock
+# Zakro Tuya pour Gladys
 
-## État et fonctions
+## Fonctions de cette version
 
-Cette intégration externe Gladys lit l'état d'une serrure Tuya Bluetooth Cabinet Lock reliée à une passerelle Tuya et fournit un bouton **Déverrouiller**.
+- Carte de serrure simplifiée : batterie, connexion Tuya Cloud récente, verrouillage automatique si fourni et alerte uniquement lorsque la batterie est faible.
+- Découverte des autres appareils du compte Smart Life associé à Tuya IoT.
+- Contrôles marche/arrêt et luminosité lorsque la spécification de l'appareil les déclare.
+- Lecture des états compatibles de batterie, fumée, fuite d'eau, mouvement, contact, température, humidité, CO₂, PM2.5, VOC, qualité de l'air et mesures électriques.
+- Surcharges du type et du nom de chaque appareil dans un JSON.
+- Widget de résumé des appareils Tuya pour le tableau de bord Gladys.
 
-Les fonctions en lecture seule sont la batterie (`residual_electricity`), le verrouillage automatique (`automatic_lock`) et l'alerte de batterie faible (`alarm_lock`), lorsque Tuya renvoie des valeurs valides.
+## Configuration
 
-## Prérequis et configuration
+1. Créez un projet Smart Home sur Tuya IoT, activez les services requis et associez le compte Smart Life.
+2. Conservez l'ID de la serrure dans `Lock device ID`.
+3. Saisissez l'UID du compte associé dans `Smart Life / Tuya user UID`.
+4. Enregistrez, puis ouvrez l'onglet Découverte de l'intégration.
+5. Vérifiez les appareils découverts dans Gladys et attribuez-les aux pièces.
+6. Ajoutez le widget `Tuya devices` au tableau de bord si souhaité.
 
-- Gladys Assistant 5.1.0 ou version ultérieure.
-- Un projet Tuya IoT Smart Home, avec le compte Smart Life associé et les services API nécessaires activés.
-- L'Access ID, l'Access Secret, le centre de données correspondant et l'ID réel de la serrure dans Tuya IoT. `gumrixyt` est le product ID, pas l'ID de l'appareil.
+L'intégration utilise `GET /v1.0/users/{uid}/devices`, `GET /v1.0/iot-03/devices/{device_id}/specification` et `GET /v1.0/iot-03/devices/{device_id}/status`. Seules les commandes déclarées dans la spécification Tuya sont exposées.
 
-Saisissez ces valeurs dans l'onglet Configuration, conservez l'intervalle de 300 secondes, enregistrez puis cliquez sur **Tester la connexion Tuya**.
+## Classer un appareil comme lumière ou prise
 
-## Bouton Déverrouiller
+Dans `Device type overrides (JSON)`, saisissez un objet JSON dont les clés sont les **vrais ID d'appareil Tuya**. Exemple :
 
-Lorsqu'il est pressé, l'intégration demande un ticket temporaire à Tuya et appelle `POST /v1.0/smart-lock/devices/{device_id}/password-free/door-operate` avec `open: true`. Tuya documente cette API pour les serrures Bluetooth qui exposent `remote_no_dp_key` ou `remote_no_dp_setkey` ; le diagnostic de cette serrure indique ces deux codes.
+```json
+{
+  "ID_TUYA_LUMIERE": { "type": "light", "name": "Lumière bureau" },
+  "ID_TUYA_PRISE": { "type": "plug", "name": "Prise TV" }
+}
+```
 
-Le bouton envoie une véritable commande de déverrouillage. Appuyez uniquement lorsque vous souhaitez déverrouiller la serrure. Une réponse API positive indique que Tuya a accepté la commande, pas nécessairement que le pêne a physiquement bougé.
+Types autorisés : `auto`, `light`, `plug`, `switch`, `fan`, `smoke`, `alarm`, `air_quality`, `leak`, `motion`, `contact`, `sensor`, `camera`, `ir_rf`, `button` et `ignore`. Remplacez les exemples par les vrais ID de Tuya IoT.
 
-Cette version **ne verrouille pas à distance** l'appareil : Tuya documente le verrouillage distant avec `open: false` uniquement pour les serrures Wi-Fi tout-en-un. Elle ne gère pas non plus les codes, cartes, empreintes ou utilisateurs.
+## Limites
 
-## Dépannage
-
-- En cas d'échec d'authentification, vérifiez l'Access ID, l'Access Secret, l'heure de l'hôte Gladys et le centre de données.
-- En cas d'erreur d'autorisation API, vérifiez que les services d'API de serrure sont autorisés pour le projet Tuya IoT.
-- Si Tuya indique que le déverrouillage distant est désactivé, vérifiez l'option dans Smart Life et la compatibilité de l'appareil.
-- Ne partagez jamais l'Access Secret, les jetons, les tickets temporaires ou les mots de passe dans les journaux ou sur GitHub.
-
-## Carte du tableau de bord
-
-Ajoutez le widget **Tuya Lock** à un tableau de bord Gladys. Il affiche la dernière valeur de batterie et les derniers états Tuya interrogés, avec un bouton **Déverrouiller** protégé par une confirmation. Pour ce modèle, la réponse actuelle de l'API d'état Tuya ne fournit pas l'état confirmé verrouillé/déverrouillé, l'état en ligne de la passerelle ni l'historique du dernier accès. Ces champs sont donc indiqués comme indisponibles.
+- La disponibilité des états dépend des codes fournis par chaque modèle et des autorisations cloud.
+- Les appareils sans fonction reconnue restent visibles avec un indicateur neutre, sans état inventé.
+- La vidéo en direct et les captures des caméras Tuya ne sont pas incluses dans cette version.
+- Les hubs IR/RF sont détectés, mais la liste des télécommandes, les codes appris et les touches nécessitent une implémentation spécifique.
+- Les boutons Zigbee sont des événements ; l'interrogation périodique ne garantit pas des événements instantanés.
+- Les détecteurs de fumée, alarmes et fuites affichent seulement les états réellement fournis par Tuya. N'utilisez pas cette intégration comme unique système de sécurité.
+- Le verrouillage à distance de la serrure Bluetooth n'est pas implémenté.

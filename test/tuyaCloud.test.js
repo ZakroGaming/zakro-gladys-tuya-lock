@@ -4,10 +4,15 @@ import {
   buildStringToSign,
   clearTokenCache,
   createTuyaSignature,
+  getUserDevices,
   unlockTuyaLock,
 } from '../src/tuyaCloud.js';
 
-test('remote unlock obtains a temporary ticket and sends open=true', async () => {
+function okJson(result) {
+  return { ok: true, status: 200, json: async () => ({ success: true, result }) };
+}
+
+test('remote unlock obtains a temporary ticket and uses the Bluetooth lock unlock API', async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
   clearTokenCache();
@@ -15,32 +20,12 @@ test('remote unlock obtains a temporary ticket and sends open=true', async () =>
     const request = { url: String(url), method: options.method, body: options.body };
     requests.push(request);
     if (request.url.endsWith('/v1.0/token?grant_type=1')) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          success: true,
-          result: { access_token: 'test-access-token', expire_time: 7200 },
-        }),
-      };
+      return okJson({ access_token: 'test-access-token', expire_time: 7200 });
     }
-    if (request.url.endsWith('/password-ticket')) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          success: true,
-          result: {
-            ticket_id: 'temporary-ticket',
-            ticket_key: 'unused-in-this-api',
-            expire_time: 360,
-          },
-        }),
-      };
+    if (request.url.endsWith('/door-lock/password-ticket')) {
+      return okJson({ ticket_id: 'temporary-ticket', expire_time: 360 });
     }
-    if (request.url.endsWith('/password-free/door-operate')) {
-      return { ok: true, status: 200, json: async () => ({ success: true, result: true }) };
-    }
+    if (request.url.endsWith('/door-lock/password-free/open-door')) return okJson(true);
     throw new Error(`Unexpected mocked Tuya URL: ${request.url}`);
   };
 
@@ -55,15 +40,49 @@ test('remote unlock obtains a temporary ticket and sends open=true', async () =>
     assert.equal(requests.length, 3);
     assert.equal(requests[1].method, 'POST');
     assert.ok(
-      requests[1].url.endsWith('/v1.0/smart-lock/devices/cabinet-lock-test-id/password-ticket'),
+      requests[1].url.endsWith('/v1.0/devices/cabinet-lock-test-id/door-lock/password-ticket'),
     );
     assert.equal(requests[2].method, 'POST');
     assert.ok(
       requests[2].url.endsWith(
-        '/v1.0/smart-lock/devices/cabinet-lock-test-id/password-free/door-operate',
+        '/v1.0/devices/cabinet-lock-test-id/door-lock/password-free/open-door',
       ),
     );
-    assert.deepEqual(JSON.parse(requests[2].body), { ticket_id: 'temporary-ticket', open: true });
+    assert.deepEqual(JSON.parse(requests[2].body), { ticket_id: 'temporary-ticket' });
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearTokenCache();
+  }
+});
+
+test('linked-account device list is sanitized and does not expose local keys', async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  clearTokenCache();
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url: String(url), method: options.method });
+    if (String(url).endsWith('/v1.0/token?grant_type=1')) {
+      return okJson({ access_token: 'test-access-token', expire_time: 7200 });
+    }
+    if (String(url).includes('/v1.0/users/test-user/devices?page_no=1&page_size=50')) {
+      return okJson([
+        { id: 'device-1', name: 'Plug', category: 'cz', online: true, local_key: 'do-not-return' },
+      ]);
+    }
+    throw new Error(`Unexpected mocked Tuya URL: ${String(url)}`);
+  };
+
+  try {
+    const result = await getUserDevices({
+      client_id: 'test-client',
+      client_secret: 'test-secret',
+      api_url: 'https://openapi.tuyaeu.com',
+      user_id: 'test-user',
+    });
+    assert.equal(result.length, 1);
+    assert.equal(result[0].id, 'device-1');
+    assert.equal(Object.hasOwn(result[0], 'local_key'), false);
+    assert.ok(requests.some((request) => request.url.includes('/v1.0/users/test-user/devices')));
   } finally {
     globalThis.fetch = originalFetch;
     clearTokenCache();

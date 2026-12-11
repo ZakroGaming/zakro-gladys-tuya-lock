@@ -10,6 +10,13 @@ import {
   findBlueprintByDevice,
 } from './src/devices/index.js';
 import { clearLatestTuyaLockStatus, recordTuyaLockStatus } from './src/devices/tuyaLock.js';
+import {
+  clearTuyaDeviceRegistry,
+  discoverTuyaDevices,
+  isManagedTuyaDevice,
+  pollTuyaDevice,
+  setTuyaDeviceValue,
+} from './src/devices/tuyaDevices.js';
 import { getDeviceStatus, clearTokenCache } from './src/tuyaCloud.js';
 import { WIDGETS, refreshWidgets } from './src/widgets.js';
 
@@ -18,7 +25,16 @@ let config = normalizeConfig();
 const pollDevice = createPoller();
 
 async function publishDiscovery() {
-  await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, config));
+  const lockDevices = buildDiscoveredDevices(gladys, config);
+  let otherDevices = [];
+  try {
+    otherDevices = await discoverTuyaDevices(gladys, config, logger);
+    logger.info(`Tuya discovery prepared ${otherDevices.length} additional device(s).`);
+  } catch (error) {
+    logger.warn(`Tuya account discovery failed: ${clearTuyaCredentialsFromError(error)}`);
+  }
+  await gladys.publishDiscoveredDevices([...lockDevices, ...otherDevices]);
+  refreshWidgets(gladys);
 }
 
 async function testConnection() {
@@ -38,12 +54,22 @@ gladys.onScanRequest(async () => {
 });
 
 gladys.onPoll(async (device) => {
+  if (isManagedTuyaDevice(device)) {
+    await pollTuyaDevice(gladys, device, config);
+    refreshWidgets(gladys);
+    return;
+  }
   const blueprint = findBlueprintByDevice(gladys, device, config);
   if (!blueprint || typeof blueprint.onPoll !== 'function') return;
   await pollDevice(gladys, device, config);
+  refreshWidgets(gladys);
 });
 
 gladys.onSetValue(async (device, feature, value) => {
+  if (isManagedTuyaDevice(device)) {
+    await setTuyaDeviceValue(gladys, device, feature, value, config);
+    return;
+  }
   const blueprint = findBlueprintByDevice(gladys, device, config);
   if (!blueprint || typeof blueprint.onSetValue !== 'function') {
     throw new Error(`No command handler for ${device.external_id}`);
@@ -55,8 +81,9 @@ gladys.onAction('test_connection', async () => {
   logger.info('Testing Tuya cloud API connection');
   const count = await testConnection();
   return {
-    en: `Tuya connection OK. The device returned ${count} status code(s). No lock command was sent.`,
-    fr: `Connexion Tuya OK. L'appareil a renvoyé ${count} code(s) d'état. Aucune commande de serrure n'a été envoyée.`,
+    en: `Tuya connection OK. The lock returned ${count} status code(s). No lock command was sent.`,
+    es: `Conexión Tuya correcta. La cerradura devolvió ${count} códigos de estado. No se envió ninguna orden.`,
+    fr: `Connexion Tuya OK. La serrure a renvoyé ${count} code(s) d'état. Aucune commande n'a été envoyée.`,
   };
 });
 
@@ -68,27 +95,30 @@ for (const [widgetKey, widget] of Object.entries(WIDGETS)) {
     );
   }
 }
+
 gladys.onConfigUpdated(async (newConfig) => {
   config = normalizeConfig(newConfig);
   clearTokenCache();
   clearLatestTuyaLockStatus();
+  clearTuyaDeviceRegistry();
   await publishDiscovery();
-  refreshWidgets(gladys);
   try {
     if (hasTuyaCredentials(config)) {
       await testConnection();
       await gladys.setConnectionStatus(true);
     } else {
       await gladys.setConnectionStatus(false, {
-        en: 'Configure the Tuya credentials and device ID.',
-        fr: "Configurez les identifiants Tuya et l'ID de l'appareil.",
+        en: 'Configure the Tuya credentials and lock device ID.',
+        es: 'Configura las credenciales de Tuya y el ID de la cerradura.',
+        fr: 'Configurez les identifiants Tuya et l’ID de la serrure.',
       });
     }
   } catch (error) {
     logger.warn(`Tuya connection test failed: ${clearTuyaCredentialsFromError(error)}`);
     await gladys.setConnectionStatus(false, {
       en: 'Tuya API connection failed. Check the integration logs and configuration.',
-      fr: "Échec de la connexion à l'API Tuya. Vérifiez la configuration et les logs.",
+      es: 'Falló la conexión con Tuya. Revisa la configuración y los registros.',
+      fr: 'Échec de la connexion Tuya. Vérifiez la configuration et les logs.',
     });
   }
 });
@@ -97,15 +127,16 @@ gladys.on('connected', async () => {
   try {
     config = normalizeConfig(await gladys.getConfig());
     clearLatestTuyaLockStatus();
+    clearTuyaDeviceRegistry();
     await publishDiscovery();
-    refreshWidgets(gladys);
     if (hasTuyaCredentials(config)) {
       await testConnection();
       await gladys.setConnectionStatus(true);
     } else {
       await gladys.setConnectionStatus(false, {
-        en: 'Configure the Tuya credentials and device ID.',
-        fr: "Configurez les identifiants Tuya et l'ID de l'appareil.",
+        en: 'Configure the Tuya credentials and lock device ID.',
+        es: 'Configura las credenciales de Tuya y el ID de la cerradura.',
+        fr: 'Configurez les identifiants Tuya et l’ID de la serrure.',
       });
     }
   } catch (error) {
@@ -113,7 +144,8 @@ gladys.on('connected', async () => {
     await gladys
       .setConnectionStatus(false, {
         en: 'Initialization failed. Check the integration configuration and logs.',
-        fr: "Échec de l'initialisation. Vérifiez la configuration et les logs.",
+        es: 'Falló la inicialización. Revisa la configuración y los registros.',
+        fr: 'Échec de l’initialisation. Vérifiez la configuration et les logs.',
       })
       .catch(() => {});
   }
@@ -122,9 +154,10 @@ gladys.on('connected', async () => {
 gladys.handleShutdown((signal) => {
   logger.info(`Received ${signal}; shutting down cleanly`);
   clearTokenCache();
+  clearTuyaDeviceRegistry();
 });
 
-logger.info('Starting Zakro Tuya Bluetooth Lock integration');
+logger.info('Starting Zakro Tuya integration');
 gladys.connect().catch((error) => {
   logger.error(`Initial SDK connection failed: ${clearTuyaCredentialsFromError(error)}`);
   process.exit(1);
