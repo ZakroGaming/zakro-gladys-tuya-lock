@@ -14,6 +14,12 @@ export const TUYA_DEVICE_TYPES = new Set([
   'plug',
   'switch',
   'fan',
+  'humidifier',
+  'dehumidifier',
+  'air_purifier',
+  'television',
+  'speaker',
+  'display',
   'smoke',
   'alarm',
   'air_quality',
@@ -92,7 +98,17 @@ export function parseDeviceOverrides(input) {
       for (const [code, role] of Object.entries(value.controls)) {
         if (
           /^[a-zA-Z0-9_-]{1,64}$/.test(code) &&
-          ['light', 'plug', 'switch', 'fan'].includes(role)
+          [
+            'light',
+            'plug',
+            'switch',
+            'fan',
+            'television',
+            'speaker',
+            'humidifier',
+            'dehumidifier',
+            'display',
+          ].includes(role)
         ) {
           controls[code] = role;
         }

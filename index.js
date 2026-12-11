@@ -15,6 +15,7 @@ import {
   clearTuyaDeviceRegistry,
   discoverTuyaDevices,
   getTuyaCameraDevices,
+  getTuyaCameraForWidgetImageKey,
   isManagedTuyaDevice,
   pollTuyaDevice,
   setTuyaDeviceValue,
@@ -96,6 +97,16 @@ gladys.onScanRequest(async () => {
 });
 
 gladys.onGetImage(async (device) => captureTuyaCameraImage(config, device));
+
+gladys.onWidgetGetImage(async (imageKey) => {
+  const camera = getTuyaCameraForWidgetImageKey(imageKey);
+  if (!camera)
+    throw new Error('La imagen corresponde a una cámara Tuya que ya no está descubierta.');
+  const dataUri = await captureTuyaCameraImage(config, camera);
+  const separator = dataUri.indexOf(',');
+  if (separator < 0) throw new Error('La captura de la cámara no devolvió un JPEG válido.');
+  return dataUri.slice(separator + 1);
+});
 
 gladys.onPoll(async (device) => {
   if (isManagedTuyaDevice(device)) {

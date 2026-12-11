@@ -113,3 +113,33 @@ test('IR/RF and camera types can be selected with explicit device overrides', ()
     'camera',
   );
 });
+
+test('Tuya humidifier, dehumidifier, and purifier categories are auto-classified', () => {
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'h1', name: 'Device' }, { category: 'jsq' }),
+    'humidifier',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'd1', name: 'Device' }, { category: 'cs' }),
+    'dehumidifier',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'p1', name: 'Device' }, { category: 'kj' }),
+    'air_purifier',
+  );
+});
+
+test('device names classify tower speakers, text displays, and televisions', () => {
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'sp1', name: 'Torre altavoz' }, { category: '' }),
+    'speaker',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'dp1', name: 'Pantalla letras LED' }, { category: '' }),
+    'display',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'tv1', name: 'Televisor sala' }, { category: '' }),
+    'television',
+  );
+});

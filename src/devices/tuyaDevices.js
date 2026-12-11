@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   DEVICE_FEATURE_CATEGORIES as C,
   DEVICE_FEATURE_TYPES as T,
@@ -22,6 +23,15 @@ const SWITCH_CODES = new Set([
   'switch',
   'fan_switch',
   'switch_led',
+  'switch_spray',
+  'sleep',
+  'child_lock',
+  'screen_switch',
+  'display_switch',
+  'led_switch',
+  'purify_switch',
+  'uv_switch',
+  'switch_ion',
   'switch_1',
   'switch_2',
   'switch_3',
@@ -58,6 +68,10 @@ const CATEGORY_KINDS = new Map([
   ['tgq', 'light'],
   ['fsd', 'fan'], // ceiling fan with integrated lighting
   ['fs', 'fan'],
+  ['jsq', 'humidifier'],
+  ['cs', 'dehumidifier'],
+  ['kj', 'air_purifier'],
+  ['ds', 'television'],
   ['xfj', 'fan'],
   ['cz', 'plug'],
   ['pc', 'plug'],
@@ -117,6 +131,60 @@ function numericRange(definition) {
   };
 }
 
+function enumOptions(definition) {
+  const values = parseValues(definition?.values);
+  const range = Array.isArray(values.range)
+    ? values.range
+    : Array.isArray(values.enum)
+      ? values.enum
+      : [];
+  return range
+    .filter((value) => ['string', 'number', 'boolean'].includes(typeof value))
+    .slice(0, 20)
+    .map((value, index) => {
+      const option = String(value);
+      const knownLabels = {
+        disarmed: 'Desarmada',
+        arm: 'Armada',
+        armed: 'Armada',
+        home: 'En casa',
+        away: 'Fuera',
+        stay: 'En casa',
+        normal: 'Normal',
+        auto: 'Automático',
+        automatic: 'Automático',
+        sleep: 'Noche',
+        night: 'Noche',
+        cool: 'Frío',
+        heat: 'Calor',
+        dry: 'Deshumidificar',
+        fan: 'Ventilador',
+        humidify: 'Humidificar',
+        low: 'Bajo',
+        medium: 'Medio',
+        high: 'Alto',
+        mute: 'Silencio',
+        on: 'Encendido',
+        off: 'Apagado',
+      };
+      const label =
+        knownLabels[option.toLowerCase()] ||
+        option.replaceAll('_', ' ').replaceAll('-', ' ').slice(0, 40);
+      return { value: option, label, sort_order: index + 1 };
+    });
+}
+
+function scaledNumberTransform(value, range) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) throw new Error('El valor debe ser numérico.');
+  const minimum = range.min / 10 ** range.scale;
+  const maximum = range.max / 10 ** range.scale;
+  if (numeric < minimum || numeric > maximum) {
+    throw new Error(`El valor debe estar entre ${minimum} y ${maximum}.`);
+  }
+  return Math.round(numeric * 10 ** range.scale);
+}
+
 function inferKind(device, spec, override) {
   if (override?.type && override.type !== 'auto') return override.type;
   const category = String(spec?.category || device.category || '').toLowerCase();
@@ -129,6 +197,12 @@ function inferKind(device, spec, override) {
   const categoryKind = CATEGORY_KINDS.get(category);
   if (categoryKind) return categoryKind;
 
+  if (
+    /\b(display|text screen|led screen|pantalla de texto|pantalla letras|matriz led|led matrix)\b/.test(
+      words,
+    )
+  )
+    return 'display';
   if (
     category === 'dj' ||
     /\b(light|lamp|bulb|led|luz|lámpara|lampara|bombilla|tira led)\b/.test(words)
@@ -177,6 +251,33 @@ function inferKind(device, spec, override) {
     /infrared|infrared|ir hub|rf hub|remote control|mando universal/.test(words)
   )
     return 'ir_rf';
+  if (
+    category === 'jsq' ||
+    /\b(humidifier|humidify|humidificador|humidificación|humidificacion)\b/.test(words)
+  )
+    return 'humidifier';
+  if (
+    category === 'cs' ||
+    /\b(dehumidifier|dehumidify|deshumidificador|deshumidificadora|deshumidificación|deshumidificacion)\b/.test(
+      words,
+    )
+  )
+    return 'dehumidifier';
+  if (category === 'kj' || /\b(air purifier|purificador de aire|purifier)\b/.test(words))
+    return 'air_purifier';
+  if (/\b(tv|television|televisor|televisión|television)\b/.test(words)) return 'television';
+  if (
+    /\b(speaker|altavoz|torre de sonido|torre altavoz|sound tower|stereo|estéreo|estereo)\b/.test(
+      words,
+    )
+  )
+    return 'speaker';
+  if (
+    /\b(display|text screen|led screen|pantalla de texto|pantalla letras|matriz led|led matrix)\b/.test(
+      words,
+    )
+  )
+    return 'display';
   if (/camera|cámara|camara|video doorbell/.test(words)) return 'camera';
   if (
     codes.some((code) => /click|press|button|key_event/.test(code)) ||
@@ -224,6 +325,60 @@ function labelForCode(code, fallback = '') {
     cur_power: 'Potencia',
     cur_voltage: 'Voltaje',
     cur_current: 'Corriente',
+    arm: 'Armar alarma',
+    switch_spray: 'Pulverización',
+    sleep: 'Modo noche',
+    child_lock: 'Bloqueo infantil',
+    screen_switch: 'Pantalla',
+    display_switch: 'Pantalla',
+    led_switch: 'Iluminación',
+    purify_switch: 'Purificación',
+    arming: 'Armar alarma',
+    arm_state: 'Estado de armado',
+    armed: 'Estado de armado',
+    disarm: 'Desarmar alarma',
+    disarming: 'Desarmar alarma',
+    arm_mode: 'Modo de alarma',
+    alarm_mode: 'Modo de alarma',
+    defense_mode: 'Modo de alarma',
+    defence_mode: 'Modo de alarma',
+    humidity_set: 'Humedad objetivo',
+    target_humidity: 'Humedad objetivo',
+    humidify_set: 'Humedad objetivo',
+    dehumidify_set: 'Humedad objetivo',
+    text: 'Texto de pantalla',
+    screen_text: 'Texto de pantalla',
+    display_text: 'Texto de pantalla',
+    message: 'Mensaje',
+    volume: 'Volumen',
+    channel: 'Canal',
+    volume_set: 'Volumen',
+    channel_change: 'Cambio de canal',
+    direction_control: 'Dirección',
+    video_control: 'Control de vídeo',
+    master_mode: 'Modo de alarma',
+    master_state: 'Estado de la central',
+    spray_mode: 'Modo de humidificación',
+    dehumidify_set_enum: 'Humedad objetivo',
+    purify_mode: 'Modo de purificación',
+    fan_speed_enum: 'Velocidad',
+    level: 'Nivel',
+    back: 'Atrás',
+    return: 'Atrás',
+    enter: 'Aceptar',
+    exit: 'Salir',
+    mute: 'Silencio',
+    tv_menu: 'Menú TV',
+    channel_up: 'Canal +',
+    channel_down: 'Canal −',
+    channel_previous: 'Canal anterior',
+    play: 'Reproducir',
+    pause: 'Pausar',
+    stop: 'Detener',
+    previous: 'Anterior',
+    next: 'Siguiente',
+    rewind: 'Retroceder',
+    fast_forward: 'Avanzar',
   };
   return labels[code] || fallback || code.replaceAll('_', ' ').slice(0, 60);
 }
@@ -406,6 +561,24 @@ function getSensorDefinition(code, statusDefinition, kind) {
       transform: (raw) => numericValue(raw, range.scale),
     };
   }
+  if (kind === 'alarm' && /^(master_state|alarm_state|alarm_status|sos_state)$/.test(normalized)) {
+    return {
+      name: 'Estado de la central',
+      category: C.SIREN,
+      type: T.SIREN.BINARY,
+      min: 0,
+      max: 1,
+      transform: (raw) => {
+        if (typeof raw === 'string') {
+          const state = raw.trim().toLowerCase();
+          if (/^(normal|disarmed|clear|off|idle|standby)$/.test(state)) return 0;
+          if (/^(alarm|triggered|sos|warning)$/.test(state)) return 1;
+          if (/^(arm|armed|home|away|work|play)$/.test(state)) return 0;
+        }
+        return toBinary(raw);
+      },
+    };
+  }
   if (kind === 'alarm' && /alarm_state|alarm_switch|siren|arming|arm_state/.test(normalized)) {
     return {
       name: labelForCode(code, 'Estado de alarma'),
@@ -455,6 +628,8 @@ function createFeature(gladys, deviceId, definition) {
     keep_history: Boolean(definition.keep_history),
   };
   if (definition.unit) feature.unit = definition.unit;
+  if (Array.isArray(definition.supported_options))
+    feature.supported_options = definition.supported_options;
   return { feature, binding: { ...definition, external_id: featureExternalId } };
 }
 
@@ -481,13 +656,313 @@ function createDevice(gladys, device, spec, override) {
     const code = String(fn.code || '');
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(code)) continue;
     const type = String(fn.type || '').toLowerCase();
-    if (isSwitchCode(code) && (type === 'boolean' || type === 'bool')) {
+    const isBoolean = type === 'boolean' || type === 'bool';
+    const isNumeric = ['integer', 'value', 'number'].includes(type);
+    const isAlarmArmCode =
+      kind === 'alarm' &&
+      /^(arm|arm_switch|armed_switch|arm_enable|home_arm|away_arm|stay_arm)$/.test(code);
+    const isAlarmDisarmCode =
+      kind === 'alarm' && /^(disarm|disarm_switch|disarm_enable)$/.test(code);
+
+    // Alarm panels need explicit arm/disarm controls. Only map DPs declared as writable
+    // functions by Tuya; never synthesize commands that the device does not expose.
+    if (isBoolean && (isAlarmArmCode || isAlarmDisarmCode)) {
+      const purpose = isAlarmDisarmCode ? 'alarm_disarm' : 'alarm_arm';
+      definitions.set(code, {
+        code,
+        name:
+          purpose === 'alarm_disarm'
+            ? 'Desarmar alarma'
+            : purpose === 'alarm_arm'
+              ? 'Armar alarma'
+              : 'Armar / desarmar',
+        category: C.SWITCH,
+        type: T.SWITCH.BINARY,
+        min: 0,
+        max: 1,
+        writeable: true,
+        keep_history: true,
+        transform: toBinary,
+        writeTransform: (value) => Number(value) === 1 || value === true,
+        purpose,
+        controlType: 'binary',
+      });
+      continue;
+    }
+
+    // Enum modes stay selectors populated from the real DP options supplied by Tuya.
+    if (
+      type === 'enum' &&
+      ((kind === 'alarm' &&
+        /^(master_mode|arm_mode|alarm_mode|arming_mode|defense_mode|defence_mode|mode)$/.test(
+          code,
+        )) ||
+        ([
+          'humidifier',
+          'dehumidifier',
+          'air_purifier',
+          'fan',
+          'speaker',
+          'television',
+          'display',
+        ].includes(kind) &&
+          /^(mode|work_mode|fan_mode|wind_mode|spray_mode|level|humidify_mode|dehumidify_mode|air_mode|led_mode|screen_mode|display_mode|purify_mode|dehumidify_set_enum|countdown_set|source|input|input_source|channel_change|direction_control|video_control|fan_speed_enum|speed_enum)$/.test(
+            code,
+          )))
+    ) {
+      const options = enumOptions(fn);
+      if (options.length > 0) {
+        definitions.set(code, {
+          code,
+          name:
+            kind === 'alarm'
+              ? 'Modo de alarma'
+              : /^(source|input_source)$/.test(code)
+                ? 'Fuente de entrada'
+                : 'Modo de funcionamiento',
+          category: C.TEXT,
+          type: T.TEXT.SELECT,
+          min: 0,
+          max: options.length - 1,
+          writeable: true,
+          keep_history: false,
+          transform: (raw) => String(raw),
+          writeTransform: (value) => {
+            const selected = String(value);
+            if (!options.some((option) => option.value === selected))
+              throw new Error('El modo elegido no está entre las opciones reales de Tuya.');
+            return selected;
+          },
+          supported_options: options,
+          purpose: kind === 'alarm' ? 'alarm_mode' : 'mode',
+          controlType: 'select',
+        });
+        continue;
+      }
+    }
+
+    // Appliance-specific binary functions are only exposed when the Tuya specification declares them writable.
+    if (
+      ['humidifier', 'dehumidifier', 'air_purifier', 'display'].includes(kind) &&
+      isBoolean &&
+      /^(switch_spray|sleep|child_lock|screen_switch|display_switch|led_switch|purify_switch|uv_switch|switch_ion|ionizer_switch)$/.test(
+        code,
+      )
+    ) {
+      definitions.set(code, {
+        code,
+        name: labelForCode(code, 'Control del dispositivo'),
+        category: C.SWITCH,
+        type: T.SWITCH.BINARY,
+        min: 0,
+        max: 1,
+        writeable: true,
+        keep_history: true,
+        transform: toBinary,
+        writeTransform: (value) => Number(value) === 1 || value === true,
+        purpose: 'appliance_switch',
+        controlType: 'binary',
+      });
+      continue;
+    }
+
+    if (kind === 'speaker' && isBoolean) {
+      const speakerKeys = {
+        play: T.MUSIC.PLAY,
+        pause: T.MUSIC.PAUSE,
+        next: T.MUSIC.NEXT,
+        previous: T.MUSIC.PREVIOUS,
+        mute: T.MUSIC.MUTE,
+      };
+      if (speakerKeys[code]) {
+        definitions.set(code, {
+          code,
+          name: labelForCode(code, 'Control de altavoz'),
+          category: C.MUSIC,
+          type: speakerKeys[code],
+          min: 0,
+          max: 1,
+          writeable: true,
+          keep_history: false,
+          transform: toBinary,
+          writeTransform: (value) => Number(value) === 1 || value === true,
+          purpose: 'speaker_key',
+          controlType: 'binary',
+        });
+        continue;
+      }
+    }
+
+    // Map direct Tuya television key DPs to Gladys' native TV controls.
+    if (kind === 'television' && isBoolean) {
+      const televisionKeys = {
+        back: T.TELEVISION.RETURN,
+        return: T.TELEVISION.RETURN,
+        enter: T.TELEVISION.ENTER,
+        exit: T.TELEVISION.EXIT,
+        mute: T.TELEVISION.VOLUME_MUTE,
+        tv_menu: T.TELEVISION.MENU,
+        volume_mute: T.TELEVISION.VOLUME_MUTE,
+        channel_up: T.TELEVISION.CHANNEL_UP,
+        channel_down: T.TELEVISION.CHANNEL_DOWN,
+        channel_previous: T.TELEVISION.CHANNEL_PREVIOUS,
+        play: T.TELEVISION.PLAY,
+        pause: T.TELEVISION.PAUSE,
+        stop: T.TELEVISION.STOP,
+        previous: T.TELEVISION.PREVIOUS,
+        next: T.TELEVISION.NEXT,
+        rewind: T.TELEVISION.REWIND,
+        fast_forward: T.TELEVISION.FORWARD,
+      };
+      if (televisionKeys[code]) {
+        definitions.set(code, {
+          code,
+          name: labelForCode(code, 'Control de televisión'),
+          category: C.TELEVISION,
+          type: televisionKeys[code],
+          min: 0,
+          max: 1,
+          writeable: true,
+          keep_history: false,
+          transform: toBinary,
+          writeTransform: (value) => Number(value) === 1 || value === true,
+          purpose: 'television_key',
+        });
+        continue;
+      }
+    }
+
+    // Text panels expose a real string DP. The dashboard can send text only when
+    // Tuya declares a writable string function for the discovered device.
+    if (
+      kind === 'display' &&
+      type === 'string' &&
+      /^(text|screen_text|display_text|text_content|message|content|led_text|scroll_text|words)$/.test(
+        code,
+      )
+    ) {
+      definitions.set(code, {
+        code,
+        name: labelForCode(code, 'Texto de pantalla'),
+        category: C.TEXT,
+        type: T.TEXT.TEXT,
+        min: 0,
+        max: 200,
+        writeable: true,
+        keep_history: false,
+        transform: (raw) => String(raw ?? '').slice(0, 200),
+        writeTransform: (value) => {
+          const text = String(value ?? '');
+          if (text.length > 200) throw new Error('El texto admite un máximo de 200 caracteres.');
+          return text;
+        },
+        purpose: 'display_text',
+        controlType: 'text',
+      });
+      continue;
+    }
+
+    // Humidifiers and dehumidifiers often expose a writable humidity target in addition
+    // to the current humidity sensor. Scale and bounds always come from the Tuya DP spec.
+    if (
+      ['humidifier', 'dehumidifier', 'air_purifier'].includes(kind) &&
+      /^(humidity_set|humidity_set_value|target_humidity|humidity_target|set_humidity|humidify_set|humidify_set_value|dehumidify_set|dehumidify_set_value|upper_humidity|lower_humidity)$/.test(
+        code,
+      ) &&
+      isNumeric
+    ) {
+      const range = numericRange(fn);
+      const min = range.min / 10 ** range.scale;
+      const max = range.max / 10 ** range.scale;
+      definitions.set(code, {
+        code,
+        name: 'Humedad objetivo',
+        category: C.HUMIDITY_SENSOR,
+        type: T.SENSOR.DECIMAL,
+        unit: U.PERCENT,
+        min,
+        max,
+        writeable: true,
+        keep_history: false,
+        transform: (raw) => numericValue(raw, range.scale),
+        writeTransform: (value) => scaledNumberTransform(value, range),
+        purpose: 'humidity_target',
+        controlType: 'number',
+      });
+      continue;
+    }
+
+    // Native Tuya televisions expose writable numeric volume and channel functions.
+    if (kind === 'television' && /^(volume_set|volume|vol)$/.test(code) && isNumeric) {
+      const range = numericRange(fn);
+      const min = range.min / 10 ** range.scale;
+      const max = range.max / 10 ** range.scale;
+      definitions.set(code, {
+        code,
+        name: 'Volumen del televisor',
+        category: C.TELEVISION,
+        type: T.TELEVISION.VOLUME,
+        min,
+        max,
+        writeable: true,
+        keep_history: false,
+        transform: (raw) => numericValue(raw, range.scale),
+        writeTransform: (value) => scaledNumberTransform(value, range),
+        purpose: 'television_volume',
+        controlType: 'number',
+      });
+      continue;
+    }
+    if (kind === 'television' && /^channel$/.test(code) && isNumeric) {
+      const range = numericRange(fn);
+      const min = range.min / 10 ** range.scale;
+      const max = range.max / 10 ** range.scale;
+      definitions.set(code, {
+        code,
+        name: 'Canal del televisor',
+        category: C.TELEVISION,
+        type: T.TELEVISION.CHANNEL,
+        min,
+        max,
+        writeable: true,
+        keep_history: false,
+        transform: (raw) => numericValue(raw, range.scale),
+        writeTransform: (value) => scaledNumberTransform(value, range),
+        purpose: 'television_channel',
+        controlType: 'number',
+      });
+      continue;
+    }
+
+    // Directly integrated speakers gain a proper volume slider when their writable DP exists.
+    if (kind === 'speaker' && /^(volume|vol|volume_value|volume_set)$/.test(code) && isNumeric) {
+      const range = numericRange(fn);
+      const min = range.min / 10 ** range.scale;
+      const max = range.max / 10 ** range.scale;
+      definitions.set(code, {
+        code,
+        name: 'Volumen',
+        category: C.MUSIC,
+        type: T.MUSIC.VOLUME,
+        min,
+        max,
+        writeable: true,
+        keep_history: false,
+        transform: (raw) => numericValue(raw, range.scale),
+        writeTransform: (value) => scaledNumberTransform(value, range),
+        purpose: 'volume',
+        controlType: 'number',
+      });
+      continue;
+    }
+
+    if (isSwitchCode(code) && isBoolean) {
       const requestedRole = override?.controls?.[code];
       const useLight =
         requestedRole === 'light' ||
         (!requestedRole && kind === 'light') ||
         (!requestedRole && kind === 'fan' && /led|light|lamp/.test(code));
-      const useAlarm = kind === 'alarm' && /alarm|siren/.test(code);
+      const useAlarm = kind === 'alarm' && /(siren|sounder)/.test(code);
       const featureDef = {
         code,
         name:
@@ -496,8 +971,20 @@ function createDevice(gladys, device, spec, override) {
             : requestedRole === 'plug'
               ? 'Enchufe'
               : labelForCode(code),
-        category: useLight ? C.LIGHT : useAlarm ? C.SIREN : C.SWITCH,
-        type: useLight ? T.LIGHT.BINARY : useAlarm ? T.SIREN.BINARY : T.SWITCH.BINARY,
+        category: useLight
+          ? C.LIGHT
+          : useAlarm
+            ? C.SIREN
+            : kind === 'television' && /^(switch|power)$/.test(code)
+              ? C.TELEVISION
+              : C.SWITCH,
+        type: useLight
+          ? T.LIGHT.BINARY
+          : useAlarm
+            ? T.SIREN.BINARY
+            : kind === 'television' && /^(switch|power)$/.test(code)
+              ? T.TELEVISION.BINARY
+              : T.SWITCH.BINARY,
         min: 0,
         max: 1,
         writeable: true,
@@ -548,7 +1035,7 @@ function createDevice(gladys, device, spec, override) {
     }
 
     if (
-      kind === 'fan' &&
+      ['fan', 'humidifier', 'dehumidifier', 'air_purifier'].includes(kind) &&
       (FAN_SPEED_CODES.has(code) || NUMERIC_FAN_SPEED_CODES.has(code)) &&
       ['integer', 'value', 'number'].includes(type)
     ) {
@@ -726,7 +1213,10 @@ export async function pollTuyaDevice(gladys, device, config) {
     const transformer = binding.transform || ((value) => value);
     const state = transformer(values.get(binding.code));
     if (state === undefined || (typeof state === 'number' && !Number.isFinite(state))) continue;
-    states.push({ device_feature_external_id: binding.external_id, state });
+    states.push({
+      device_feature_external_id: binding.external_id,
+      state: binding.category === C.TEXT ? { text: String(state) } : state,
+    });
     managed.lastStatus.set(binding.code, values.get(binding.code));
   }
   // Do not infer the physical device's online state from a successful cloud API response.
@@ -760,6 +1250,7 @@ function unitLabel(binding) {
   if (binding.category === C.ENERGY_SENSOR && binding.type === T.ENERGY_SENSOR.CURRENT) return 'A';
   if (binding.category === C.LIGHT && binding.type === T.LIGHT.BRIGHTNESS) return '%';
   if (binding.category === C.FAN && binding.type === T.FAN.PERCENT) return '%';
+  if (binding.category === C.MUSIC && binding.type === T.MUSIC.VOLUME) return '%';
   return '';
 }
 
@@ -789,7 +1280,13 @@ function isBinaryBinding(binding) {
   return (
     (binding.category === C.LIGHT && binding.type === T.LIGHT.BINARY) ||
     (binding.category === C.SWITCH && binding.type === T.SWITCH.BINARY) ||
-    (binding.category === C.SIREN && binding.type === T.SIREN.BINARY)
+    (binding.category === C.SIREN && binding.type === T.SIREN.BINARY) ||
+    (binding.category === C.TELEVISION &&
+      ![T.TELEVISION.VOLUME, T.TELEVISION.CHANNEL].includes(binding.type)) ||
+    (binding.category === C.MUSIC &&
+      [T.MUSIC.PLAY, T.MUSIC.PAUSE, T.MUSIC.NEXT, T.MUSIC.PREVIOUS, T.MUSIC.MUTE].includes(
+        binding.type,
+      ))
   );
 }
 
@@ -841,6 +1338,22 @@ export function getTuyaDeviceSummaries() {
           isBinary: isBinaryBinding(binding),
           isBrightness: isBrightnessBinding(binding),
           isFanSpeed: isFanSpeedBinding(binding),
+          isSelect: binding.controlType === 'select',
+          isText: binding.controlType === 'text',
+          isNumeric: binding.controlType === 'number',
+          controlType:
+            binding.controlType ||
+            (isBinaryBinding(binding)
+              ? 'binary'
+              : isBrightnessBinding(binding)
+                ? 'brightness'
+                : isFanSpeedBinding(binding)
+                  ? 'fan_speed'
+                  : undefined),
+          purpose: binding.purpose || '',
+          supported_options: Array.isArray(binding.supported_options)
+            ? binding.supported_options
+            : [],
         });
       }
     }
@@ -903,6 +1416,31 @@ export async function executeTuyaDeviceCommand(
     if (!Number.isFinite(normalized) || normalized < 0 || normalized > 100) {
       throw new Error('La velocidad debe estar entre 0 y 100 o dentro del rango del equipo.');
     }
+  } else if (controlType === 'select') {
+    if (binding.controlType !== 'select' || !Array.isArray(binding.supported_options)) {
+      throw new Error('El control no es un selector de modo válido.');
+    }
+    normalized = String(value);
+    if (!binding.supported_options.some((option) => option.value === normalized)) {
+      throw new Error('La opción seleccionada no está disponible para este dispositivo.');
+    }
+  } else if (controlType === 'text') {
+    if (binding.controlType !== 'text' || typeof value !== 'string' || value.length > 200) {
+      throw new Error(
+        'El texto debe tener entre 0 y 200 caracteres y corresponder a una pantalla compatible.',
+      );
+    }
+    normalized = value;
+  } else if (controlType === 'number') {
+    if (binding.controlType !== 'number' || !Number.isFinite(Number(value))) {
+      throw new Error(
+        'El valor numérico no corresponde a una función editable de este dispositivo.',
+      );
+    }
+    normalized = Number(value);
+    if (normalized < Number(binding.min) || normalized > Number(binding.max)) {
+      throw new Error(`El valor debe estar entre ${binding.min} y ${binding.max}.`);
+    }
   } else {
     throw new Error('Tipo de control no permitido.');
   }
@@ -927,6 +1465,22 @@ export function getTuyaCameraDevices() {
       external_id: device.external_id,
       online: device.online,
     }));
+}
+
+function tuyaCameraImageToken(deviceId) {
+  return createHash('sha256').update(String(deviceId)).digest('hex').slice(0, 12);
+}
+
+export function createTuyaCameraWidgetImageKey(deviceId, now = Date.now()) {
+  return `tuya-cam-${tuyaCameraImageToken(deviceId)}-${Math.floor(now / 30000)}`;
+}
+
+export function getTuyaCameraForWidgetImageKey(imageKey) {
+  const match = /^tuya-cam-([a-f0-9]{12})-(\d+)$/.exec(String(imageKey || ''));
+  if (!match) return undefined;
+  return [...deviceRegistry.values()]
+    .filter((device) => device.kind === 'camera')
+    .find((device) => tuyaCameraImageToken(device.id) === match[1]);
 }
 
 const MAX_GLADYS_CAMERA_IMAGE_BYTES = 150 * 1024;

@@ -1,9 +1,12 @@
 import { createLogger, WIDGET_COLORS } from '@gladysassistant/integration-sdk';
 import { clearTuyaCredentialsFromError, hasTuyaCredentials, hasTuyaAccount } from './config.js';
 import { getLatestTuyaLockStatus } from './devices/tuyaLock.js';
-import { executeTuyaDeviceCommand, getTuyaDeviceSummaries } from './devices/tuyaDevices.js';
 import {
-  getCameraLiveStreamUrl,
+  createTuyaCameraWidgetImageKey,
+  executeTuyaDeviceCommand,
+  getTuyaDeviceSummaries,
+} from './devices/tuyaDevices.js';
+import {
   getInfraredRemoteKeys,
   getInfraredRemotes,
   sendInfraredKey,
@@ -39,6 +42,12 @@ function typeLabel(kind) {
     camera: 'Cámara',
     ir_rf: 'Hub de mandos IR/RF',
     button: 'Pulsador',
+    humidifier: 'Humidificador',
+    dehumidifier: 'Deshumidificador',
+    air_purifier: 'Purificador de aire',
+    television: 'Televisión',
+    speaker: 'Altavoz',
+    display: 'Pantalla de texto',
   };
   return labels[kind] || 'Dispositivo Tuya';
 }
@@ -60,13 +69,35 @@ function readingsDescription(device) {
 }
 
 function deviceCard(device, extra = {}) {
+  const glyphs = {
+    light: '💡',
+    plug: '🔌',
+    switch: '🎚️',
+    fan: '🌀',
+    humidifier: '💧',
+    dehumidifier: '🌫️',
+    air_purifier: '🍃',
+    television: '📺',
+    speaker: '🔊',
+    display: '🖥️',
+    alarm: '🛡️',
+    smoke: '🔥',
+    leak: '💧',
+    motion: '👁️',
+    contact: '🚪',
+    camera: '📷',
+    ir_rf: '📡',
+    button: '🔘',
+    sensor: '📟',
+  };
   const item = {
     title: String(device.name || 'Dispositivo Tuya').slice(0, 60),
-    subtitle: typeLabel(device.kind),
+    subtitle: (String(glyphs[device.kind] || '🏠') + ' ' + typeLabel(device.kind)).slice(0, 60),
     badge: extra.badge || connectionBadge(device),
     description: String(extra.description || readingsDescription(device)).slice(0, 300),
   };
   if (Array.isArray(extra.links) && extra.links.length) item.links = extra.links.slice(0, 3);
+  if (typeof extra.image === 'string') item.image = extra.image;
   return item;
 }
 
@@ -86,7 +117,12 @@ function controlsFor(devices, { kinds, predicate, limit = 50 }) {
     if (!kinds.includes(device.kind)) continue;
     for (const control of device.controls || []) {
       if (!predicate(control)) continue;
-      const target = JSON.stringify({ deviceId: device.id, code: control.code });
+      const target = JSON.stringify({
+        deviceId: device.id,
+        code: control.code,
+        controlType: control.controlType,
+        purpose: control.purpose,
+      });
       const label = `${device.name} · ${control.name}`.slice(0, 40);
       options.push({ value: target, label: LOCALIZED(label) });
       if (options.length >= limit) return options;
@@ -124,7 +160,15 @@ function binaryOptions() {
 function controlComponents(
   devices,
   kinds,
-  { brightness = false, fanSpeed = false, binaryCategory = 'any', alarmConfirm = false } = {},
+  {
+    brightness = false,
+    fanSpeed = false,
+    binaryCategory = 'any',
+    alarmConfirm = false,
+    selectControl = false,
+    numericControl = false,
+    textControl = false,
+  } = {},
 ) {
   const components = [];
   const binaryTargets = controlsFor(devices, {
@@ -134,7 +178,8 @@ function controlComponents(
       (binaryCategory === 'any' ||
         (binaryCategory === 'light' && control.category === 'light') ||
         (binaryCategory === 'switch' && control.category === 'switch') ||
-        (binaryCategory === 'alarm' && control.category === 'siren')),
+        (binaryCategory === 'alarm' &&
+          (control.category === 'siren' || String(control.purpose || '').startsWith('alarm_')))),
   });
   const binaryButton = buttonComponent(
     'Encender / apagar',
@@ -182,6 +227,74 @@ function controlComponents(
     ]);
     if (b) components.push(b);
   }
+
+  if (selectControl) {
+    const options = [];
+    for (const device of devices) {
+      if (!kinds.includes(device.kind)) continue;
+      for (const control of device.controls || []) {
+        if (!control.isSelect) continue;
+        for (const option of control.supported_options || []) {
+          if (typeof option.value !== 'string') continue;
+          const payload = JSON.stringify({
+            deviceId: device.id,
+            code: control.code,
+            value: option.value,
+            controlType: 'select',
+            purpose: control.purpose,
+          });
+          options.push({
+            value: payload,
+            label: LOCALIZED(
+              (
+                String(device.name) +
+                ' · ' +
+                String(control.name) +
+                ' · ' +
+                String(option.label || option.value)
+              ).slice(0, 40),
+            ),
+          });
+        }
+      }
+    }
+    const b = buttonComponent('Elegir modo', 'sliders', 'set_device_select', [
+      selectField('target', 'Dispositivo y modo', options.slice(0, 50)),
+    ]);
+    if (b) components.push(b);
+  }
+
+  if (numericControl) {
+    const targets = controlsFor(devices, { kinds, predicate: (control) => control.isNumeric });
+    const b = buttonComponent('Ajustar valor', 'sliders-horizontal', 'set_device_number', [
+      selectField('target', 'Dispositivo y función', targets),
+      {
+        key: 'value',
+        type: 'number',
+        label: LOCALIZED('Nuevo valor'),
+        min: 0,
+        max: 100000,
+        default: 50,
+        required: true,
+      },
+    ]);
+    if (b) components.push(b);
+  }
+
+  if (textControl) {
+    const targets = controlsFor(devices, { kinds, predicate: (control) => control.isText });
+    const b = buttonComponent('Enviar texto', 'type', 'set_device_text', [
+      selectField('target', 'Pantalla', targets),
+      {
+        key: 'value',
+        type: 'string',
+        label: LOCALIZED('Texto (máximo 200 caracteres)'),
+        placeholder: LOCALIZED('Escribe el mensaje'),
+        required: true,
+      },
+    ]);
+    if (b) components.push(b);
+  }
   return components;
 }
 
@@ -215,6 +328,123 @@ async function runBinaryAction({ params, config }, allowedKinds) {
   };
 }
 
+function alarmModeTargetOptions(devices, intent) {
+  const options = [];
+  for (const device of devices.filter((entry) => entry.kind === 'alarm')) {
+    for (const control of device.controls || []) {
+      if (!(control.isSelect && control.purpose === 'alarm_mode')) continue;
+      for (const option of control.supported_options || []) {
+        const value = String(option.value || '');
+        const label = String(option.label || option.value || '');
+        const normalized = value.toLowerCase();
+        const labelNormalized = label.toLowerCase();
+        const disarm =
+          /^(disarmed|disarm|unarmed|off|disabled|0)$/.test(normalized) ||
+          /desarmad|desarmar/.test(labelNormalized);
+        const arm =
+          /^(arm|armed|home|away|stay|home_mode|away_mode|arm_home|arm_away|armed_home|armed_away|night)$/.test(
+            normalized,
+          ) ||
+          (!disarm && /armar|armad|en casa|fuera de casa/.test(labelNormalized));
+        if ((intent === 'arm' && arm) || (intent === 'disarm' && disarm)) {
+          options.push({
+            value: JSON.stringify({
+              deviceId: device.id,
+              code: control.code,
+              value: option.value,
+              controlType: 'select',
+              purpose: 'alarm_mode',
+            }),
+            label: LOCALIZED((String(device.name || 'Alarma') + ' · ' + label).slice(0, 40)),
+          });
+        }
+      }
+    }
+  }
+  return options.slice(0, 50);
+}
+
+function alarmControlComponents(devices) {
+  const components = [];
+  const armTargets = [
+    ...controlsFor(devices, {
+      kinds: ['alarm'],
+      predicate: (control) => ['alarm_arm'].includes(control.purpose),
+    }),
+    ...alarmModeTargetOptions(devices, 'arm'),
+  ];
+  const disarmTargets = [
+    ...controlsFor(devices, {
+      kinds: ['alarm'],
+      predicate: (control) => ['alarm_disarm'].includes(control.purpose),
+    }),
+    ...alarmModeTargetOptions(devices, 'disarm'),
+  ];
+  const arm = buttonComponent(
+    'Armar alarma',
+    'shield-check',
+    'arm_alarm',
+    [selectField('target', 'Central y modo de armado', armTargets)],
+    'danger',
+    true,
+  );
+  if (arm) components.push(arm);
+
+  const disarm = buttonComponent(
+    'Desarmar',
+    'shield-off',
+    'disarm_alarm',
+    [selectField('target', 'Central y modo desarmado', disarmTargets)],
+    'secondary',
+    true,
+  );
+  if (disarm) components.push(disarm);
+
+  const modeOptions = [];
+  for (const device of devices.filter((entry) => entry.kind === 'alarm')) {
+    for (const control of device.controls || []) {
+      if (!(control.isSelect && control.purpose === 'alarm_mode')) continue;
+      for (const option of control.supported_options || []) {
+        modeOptions.push({
+          value: JSON.stringify({
+            deviceId: device.id,
+            code: control.code,
+            value: option.value,
+            controlType: 'select',
+            purpose: 'alarm_mode',
+          }),
+          label: LOCALIZED(
+            (String(device.name || 'Alarma') + ' · ' + String(option.label || option.value)).slice(
+              0,
+              40,
+            ),
+          ),
+        });
+      }
+    }
+  }
+  if (modeOptions.length) {
+    const mode = buttonComponent(
+      'Modo de alarma',
+      'sliders',
+      'set_alarm_mode',
+      [selectField('target', 'Central y modo', modeOptions.slice(0, 50))],
+      'secondary',
+      true,
+    );
+    if (mode) components.push(mode);
+  }
+
+  if (components.length === 0) {
+    components.push({
+      type: 'text',
+      variant: 'caption',
+      text: 'Tuya no ha declarado funciones de armado o desarmado para esta central. Revisa los códigos DP de la alarma en Tuya IoT.',
+    });
+  }
+  return components;
+}
+
 function categoryWidget({ key, title, intro, kinds, controls = {} }) {
   return {
     async get() {
@@ -235,11 +465,54 @@ function categoryWidget({ key, title, intro, kinds, controls = {} }) {
           variant: 'caption',
           text: `Mostrando 12 de ${devices.length} dispositivos.`,
         });
-      components.push(...controlComponents(all, kinds, controls));
+      if (controls.alarmControls) components.push(...alarmControlComponents(all));
+      else components.push(...controlComponents(all, kinds, controls));
       return { ttl_seconds: 30, components: components.slice(0, 7) };
     },
     async action(gladys, context) {
       const actionKey = context.actionKey;
+      if (actionKey === 'arm_alarm' || actionKey === 'disarm_alarm') {
+        const target = parseControlTarget(context.params.target);
+        const controlType = target.controlType === 'select' ? 'select' : 'binary';
+        const value =
+          controlType === 'select'
+            ? target.value
+            : actionKey === 'arm_alarm'
+              ? 1
+              : target.purpose === 'alarm_disarm'
+                ? 1
+                : 0;
+        await executeTuyaDeviceCommand(context.config, {
+          deviceId: target.deviceId,
+          code: target.code,
+          value,
+          controlType,
+          allowedKinds: ['alarm'],
+        });
+        return {
+          en: 'Alarm command sent to Tuya.',
+          es:
+            actionKey === 'arm_alarm'
+              ? 'Orden de armado enviada a Tuya.'
+              : 'Orden de desarmado enviada a Tuya.',
+          fr: 'Commande envoyée à Tuya.',
+        };
+      }
+      if (actionKey === 'set_alarm_mode') {
+        const target = parseControlTarget(context.params.target);
+        await executeTuyaDeviceCommand(context.config, {
+          deviceId: target.deviceId,
+          code: target.code,
+          value: target.value,
+          controlType: 'select',
+          allowedKinds: ['alarm'],
+        });
+        return {
+          en: 'Alarm mode command sent.',
+          es: 'Modo de alarma actualizado.',
+          fr: 'Mode d’alarme envoyé.',
+        };
+      }
       if (actionKey === 'set_binary_state') {
         return runBinaryAction(context, kinds);
       }
@@ -268,7 +541,7 @@ function categoryWidget({ key, title, intro, kinds, controls = {} }) {
           code: target.code,
           value: context.params.value,
           controlType: 'fan_speed',
-          allowedKinds: ['fan'],
+          allowedKinds: ['fan', 'humidifier', 'dehumidifier', 'air_purifier'],
         });
         return {
           en: 'Fan speed command sent.',
@@ -276,9 +549,89 @@ function categoryWidget({ key, title, intro, kinds, controls = {} }) {
           fr: 'Commande de vitesse envoyée.',
         };
       }
+      if (['set_device_select', 'set_device_number', 'set_device_text'].includes(actionKey)) {
+        const target = parseControlTarget(context.params.target);
+        const controlType =
+          actionKey === 'set_device_select'
+            ? 'select'
+            : actionKey === 'set_device_text'
+              ? 'text'
+              : target.controlType || 'number';
+        const selectedValue =
+          actionKey === 'set_device_select' ? target.value : context.params.value;
+        await executeTuyaDeviceCommand(context.config, {
+          deviceId: target.deviceId,
+          code: target.code,
+          value: selectedValue,
+          controlType,
+          allowedKinds: kinds,
+        });
+        return {
+          en: 'Tuya accepted the command.',
+          es: 'Tuya ha aceptado la orden.',
+          fr: 'Tuya a accepté la commande.',
+        };
+      }
       throw new Error(`Unknown action for ${key}: ${actionKey}`);
     },
   };
+}
+
+function remoteKindLabel(categoryId, remoteName = '') {
+  const name = String(remoteName).toLowerCase();
+  if (/dehumid|deshumid/.test(name)) return 'Deshumidificador IR';
+  if (/humid|humidificador/.test(name)) return 'Humidificador IR';
+  if (/speaker|altavoz|audio|sound tower|torre/.test(name)) return 'Torre / altavoz IR';
+  if (/tv|television|televisor/.test(name)) return 'Televisión IR';
+  if (/projector|proyector/.test(name)) return 'Proyector IR';
+  if (/air purifier|purificador/.test(name)) return 'Purificador IR';
+  if (/fan|ventilador/.test(name)) return 'Ventilador IR';
+  const labels = {
+    1: 'Decodificador IR',
+    2: 'Televisión IR',
+    3: 'TV Box IR',
+    5: 'Climatización IR',
+    6: 'Proyector IR',
+    7: 'Altavoz IR',
+    8: 'Ventilador IR',
+    10: 'Iluminación IR',
+    11: 'Purificador IR',
+    12: 'Calentador IR',
+  };
+  return labels[Number(categoryId)] || 'Mando infrarrojo';
+}
+
+function remoteKeyLabel(rawName) {
+  const raw = String(rawName || 'Botón IR')
+    .trim()
+    .replaceAll('_', ' ')
+    .replaceAll('-', ' ');
+  const key = raw.toLowerCase();
+  const aliases = [
+    [/^(power|on|off|power on|power off|switch)$/, 'Encendido'],
+    [/^(vol(ume)? up|volume+|vol+)$/, 'Volumen +'],
+    [/^(vol(ume)? down|volume-|vol-)$/, 'Volumen −'],
+    [/^(mute|vol(ume)? mute)$/, 'Silencio'],
+    [/^(channel up|ch+|program up)$/, 'Canal +'],
+    [/^(channel down|ch-|program down)$/, 'Canal −'],
+    [/^(play|play pause)$/, 'Reproducir'],
+    [/^pause$/, 'Pausa'],
+    [/^(next|next track)$/, 'Siguiente'],
+    [/^(previous|prev|previous track)$/, 'Anterior'],
+    [/^(up|arrow up)$/, 'Arriba'],
+    [/^(down|arrow down)$/, 'Abajo'],
+    [/^(left|arrow left)$/, 'Izquierda'],
+    [/^(right|arrow right)$/, 'Derecha'],
+    [/^(ok|enter|confirm)$/, 'Aceptar'],
+    [/^(back|return)$/, 'Atrás'],
+    [/^(home|homepage)$/, 'Inicio'],
+    [/^(mode|work mode)$/, 'Modo'],
+    [/^(speed|fan speed|wind speed)$/, 'Velocidad'],
+    [/^(humidity|humidify|dehumidify)$/, 'Humedad'],
+    [/^(temp|temperature)$/, 'Temperatura'],
+  ];
+  const found = aliases.find(([pattern]) => pattern.test(key));
+  return (found ? found[1] : raw).slice(0, 24);
 }
 
 async function controlCommandOptions(config, devices) {
@@ -314,7 +667,13 @@ async function controlCommandOptions(config, devices) {
         options.push({
           value: serialized,
           label: LOCALIZED(`${hub.name} · ${remote.remote_name} · ${key.key_name}`.slice(0, 40)),
-          quickLabel: String(key.key_name || key.key || 'IR').slice(0, 24),
+          quickLabel: remoteKeyLabel(key.key_name || key.key),
+          hubName: hub.name,
+          remoteId: remote.remote_id,
+          remoteName: remote.remote_name,
+          remoteKind: remoteKindLabel(remote.category_id, remote.remote_name),
+          keyName: remoteKeyLabel(key.key_name || key.key),
+          categoryId: remote.category_id,
           priority:
             /power|on|off|vol(ume)?[ _+-]*(up|down|\+|-)|mute|temp(erature)?[ _+-]*(up|down|\+|-)/i.test(
               `${key.key_name} ${key.key}`,
@@ -409,25 +768,66 @@ export const WIDGETS = {
           'DISPOSITIVOS TUYA',
           'Configura el UID de Smart Life y ejecuta Descubrir.',
         );
-      return {
-        ttl_seconds: 30,
-        components: [
-          { type: 'text', variant: 'heading', text: 'DISPOSITIVOS TUYA' },
+      const components = [
+        { type: 'text', variant: 'heading', text: 'DISPOSITIVOS TUYA' },
+        {
+          type: 'card-list',
+          display: 'grid',
+          items: devices.slice(0, 12).map((device) => deviceCard(device)),
+        },
+      ];
+      if (devices.length > 12)
+        components.push({
+          type: 'text',
+          variant: 'caption',
+          text: `Mostrando 12 de ${devices.length} dispositivos.`,
+        });
+      components.push(
+        ...controlComponents(
+          devices,
+          ['humidifier', 'dehumidifier', 'air_purifier', 'television', 'speaker', 'display'],
           {
-            type: 'card-list',
-            display: 'grid',
-            items: devices.slice(0, 12).map((device) => deviceCard(device)),
+            binaryCategory: 'any',
+            selectControl: true,
+            numericControl: true,
+            textControl: true,
           },
-          ...(devices.length > 12
-            ? [
-                {
-                  type: 'text',
-                  variant: 'caption',
-                  text: `Mostrando 12 de ${devices.length} dispositivos.`,
-                },
-              ]
-            : []),
-        ],
+        ),
+      );
+      return { ttl_seconds: 30, components: components.slice(0, 8) };
+    },
+    async action(_gladys, { actionKey, params, config }) {
+      const kinds = [
+        'humidifier',
+        'dehumidifier',
+        'air_purifier',
+        'television',
+        'speaker',
+        'display',
+      ];
+      if (actionKey === 'set_binary_state') return runBinaryAction({ params, config }, kinds);
+      if (!['set_device_select', 'set_device_number', 'set_device_text'].includes(actionKey)) {
+        throw new Error(`Unknown appliance control action: ${actionKey}`);
+      }
+      const target = parseControlTarget(params.target);
+      const controlType =
+        actionKey === 'set_device_select'
+          ? 'select'
+          : actionKey === 'set_device_text'
+            ? 'text'
+            : 'number';
+      const value = actionKey === 'set_device_select' ? target.value : params.value;
+      await executeTuyaDeviceCommand(config, {
+        deviceId: target.deviceId,
+        code: target.code,
+        value,
+        controlType,
+        allowedKinds: kinds,
+      });
+      return {
+        en: 'Tuya accepted the command.',
+        es: 'Tuya ha aceptado la orden.',
+        fr: 'Tuya a accepté la commande.',
       };
     },
   },
@@ -472,47 +872,34 @@ export const WIDGETS = {
     controls: { binaryCategory: 'alarm', alarmConfirm: true },
   }),
   tuya_cameras: {
-    async get(_gladys, { config }) {
+    async get() {
       const devices = getTuyaDeviceSummaries().filter((device) => device.kind === 'camera');
       if (!devices.length)
         return emptyWidget(
           'CÁMARAS TUYA',
           'No hay cámaras detectadas. Añade el UID de Smart Life y ejecuta Descubrir.',
         );
-      const items = [];
-      for (const device of devices.slice(0, 12)) {
-        const extra = {
-          description:
-            'El directo requiere permisos de Tuya IoT Video Live Stream y una cámara compatible.',
-        };
-        if (config.user_id) {
-          try {
-            const url = await getCameraLiveStreamUrl(config, device.id);
-            extra.links = [{ label: LOCALIZED('Ver directo HLS'), url }];
-            extra.description =
-              'Directo HLS disponible. El enlace se abre en un navegador o reproductor compatible.';
-          } catch (error) {
-            logger.warn(
-              `No se pudo obtener HLS para la cámara ${device.id.slice(0, 6)}: ${clearTuyaCredentialsFromError(error)}`,
-            );
-            extra.description =
-              'Directo no disponible: revisa permisos de vídeo, modelo y UID Tuya.';
-          }
-        } else {
-          extra.description = 'Introduce el UID de Smart Life para solicitar el enlace de directo.';
-        }
-        items.push(deviceCard(device, extra));
-      }
       return {
-        ttl_seconds: 60,
+        ttl_seconds: 30,
         components: [
           { type: 'text', variant: 'heading', text: 'CÁMARAS TUYA' },
           {
             type: 'text',
             variant: 'caption',
-            text: 'El directo HLS se abre fuera de la tarjeta; no hay reproductor integrado.',
+            text: 'Vista previa por imágenes. El vídeo continuo del selector nativo requiere un flujo registrado en RTSP Camera; las integraciones externas de Gladys aún publican capturas, no vídeo continuo.',
           },
-          { type: 'card-list', display: 'grid', items },
+          {
+            type: 'card-list',
+            display: 'grid',
+            items: devices
+              .slice(0, 12)
+              .map((device) => ({
+                ...deviceCard(device, {
+                  description: 'Captura JPEG actualizada al abrir esta tarjeta.',
+                }),
+                image: createTuyaCameraWidgetImageKey(device.id),
+              })),
+          },
         ],
       };
     },
@@ -525,36 +912,64 @@ export const WIDGETS = {
           'MANDOS IR/RF',
           'No hay hubs IR/RF detectados. Ejecuta Descubrir y revisa la clasificación del dispositivo.',
         );
-      const remotesForCards = [];
+      let remotesForCards = [];
       let commandOptions = [];
       if (hasTuyaAccount(config)) {
         commandOptions = await controlCommandOptions(config, devices);
+        const remoteGroups = new Map();
+        for (const command of commandOptions) {
+          const groupKey = `${command.hubName || 'hub'}:${command.remoteId}`;
+          const current = remoteGroups.get(groupKey) || {
+            name: command.remoteName,
+            kind: command.remoteKind,
+            hubName: command.hubName,
+            keys: [],
+          };
+          if (command.keyName && !current.keys.includes(command.keyName))
+            current.keys.push(command.keyName);
+          remoteGroups.set(groupKey, current);
+        }
+        remotesForCards = [...remoteGroups.values()].slice(0, 8).map((remote) => ({
+          title: String(remote.name || 'Mando IR').slice(0, 60),
+          subtitle: String(remote.kind || 'Mando infrarrojo').slice(0, 60),
+          badge: {
+            text: `${remote.keys.length} botones`,
+            color: remote.keys.length ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.NEUTRAL,
+          },
+          description:
+            `${remote.hubName || 'Hub Tuya'} · ${remote.keys.slice(0, 6).join(' · ') || 'Sin botones disponibles'}`.slice(
+              0,
+              200,
+            ),
+        }));
         for (const hub of devices.slice(0, 8)) {
           try {
             const remotes = await getInfraredRemotes(config, hub.id);
-            remotesForCards.push(
-              deviceCard(hub, {
-                badge: {
-                  text: `${remotes.length} mandos`.slice(0, 16),
-                  color: remotes.length ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.NEUTRAL,
-                },
-                description: remotes.length
-                  ? remotes
-                      .slice(0, 4)
-                      .map((remote) => remote.remote_name)
-                      .join(' · ')
-                  : 'No hay mandos IR asociados. Si solo usa RF, la API IR puede no controlarlo.',
-              }),
-            );
+            if (remotesForCards.length === 0)
+              remotesForCards.push(
+                deviceCard(hub, {
+                  badge: {
+                    text: `${remotes.length} mandos`.slice(0, 16),
+                    color: remotes.length ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.NEUTRAL,
+                  },
+                  description: remotes.length
+                    ? remotes
+                        .slice(0, 4)
+                        .map((remote) => remote.remote_name)
+                        .join(' · ')
+                    : 'No hay mandos IR asociados. Si solo usa RF, la API IR puede no controlarlo.',
+                }),
+              );
           } catch (error) {
             logger.warn(
               `No se pudieron leer mandos del hub ${hub.id.slice(0, 6)}: ${clearTuyaCredentialsFromError(error)}`,
             );
-            remotesForCards.push(
-              deviceCard(hub, {
-                description: 'Tuya no expone los mandos de este hub con la API IR disponible.',
-              }),
-            );
+            if (remotesForCards.length === 0)
+              remotesForCards.push(
+                deviceCard(hub, {
+                  description: 'Tuya no expone los mandos de este hub con la API IR disponible.',
+                }),
+              );
           }
         }
       } else {
@@ -576,7 +991,11 @@ export const WIDGETS = {
         quickCommands.forEach((command, index) => {
           components.push({
             type: 'button',
-            label: command.quickLabel || `IR ${index + 1}`,
+            label:
+              `${command.remoteName || 'IR'} · ${command.quickLabel || `Botón ${index + 1}`}`.slice(
+                0,
+                24,
+              ),
             icon: 'radio',
             style: 'secondary',
             action: { key: `send_ir_key_${index}`, params: { command: command.value } },
@@ -650,7 +1069,7 @@ WIDGETS.tuya_controls = categoryWidget({
   key: 'tuya_controls',
   title: 'Controles Tuya',
   intro:
-    'No hay luces, enchufes, interruptores ni ventiladores detectados. Ejecuta Descubrir y revisa la clasificacion del dispositivo.',
+    'Luces, enchufes, interruptores y ventiladores. Los aparatos multimedia y de ambiente tienen controles en la tarjeta de dispositivos.',
   kinds: ['light', 'plug', 'switch', 'fan'],
   controls: { brightness: true, fanSpeed: true, binaryCategory: 'any' },
 });
@@ -659,9 +1078,9 @@ WIDGETS.tuya_environment_safety = categoryWidget({
   key: 'tuya_environment_safety',
   title: 'Ambiente y seguridad',
   intro:
-    'No hay sensores ambientales o de seguridad detectados. Se mostraran las funciones que Tuya exponga.',
+    'Estado de sensores y controles reales de armado/desarmado cuando la central Tuya los expone.',
   kinds: ['air_quality', 'smoke', 'leak', 'motion', 'contact', 'alarm', 'sensor', 'button'],
-  controls: { binaryCategory: 'alarm', alarmConfirm: true },
+  controls: { alarmControls: true },
 });
 
 WIDGETS.tuya_media_remotes = {
@@ -701,7 +1120,7 @@ WIDGETS.tuya_media_remotes = {
           ? 'No hay cámaras detectadas. Comprueba el UID, la lista de dispositivos y los permisos de vídeo de Tuya.'
           : remoteItems.length === 0
             ? 'No hay mandos IR/RF listados. Los controles RF dependen de que Tuya exponga una API compatible.'
-            : 'Las imágenes de las cámaras se actualizan en los dispositivos de tipo cámara de Gladys. El enlace HLS abre el directo fuera de esta tarjeta.';
+            : 'Las cámaras muestran una vista previa por imágenes. El vídeo continuo requiere una fuente RTSP o un servicio de retransmisión compatible.';
     const components = [{ type: 'text', variant: 'heading', text: 'Cámaras y mandos Tuya' }];
     if (mergedItems.length > 0) {
       components.push({ type: 'card-list', display: 'grid', items: mergedItems });
