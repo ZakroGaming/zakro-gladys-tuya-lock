@@ -21,11 +21,11 @@ test('manifest declares all Tuya dashboard cards with valid short descriptions',
   assert.ok(manifest.widgets.length >= 1 && manifest.widgets.length <= 5);
   const keys = new Set(manifest.widgets.map((widget) => widget.key));
   for (const key of [
-    'tuya_lock_card',
-    'tuya_devices_overview',
+    'tuya_security',
+    'tuya_sensors',
+    'tuya_cameras',
+    'tuya_ir_rf',
     'tuya_controls',
-    'tuya_environment_safety',
-    'tuya_media_remotes',
   ])
     assert.ok(keys.has(key), 'missing widget: ' + key);
   for (const widget of manifest.widgets) {
@@ -43,6 +43,7 @@ test('manifest declares all Tuya dashboard cards with valid short descriptions',
     'api_url',
     'device_id',
     'user_id',
+    'alarm_pin',
     'device_overrides_json',
     'poll_frequency',
     'language',

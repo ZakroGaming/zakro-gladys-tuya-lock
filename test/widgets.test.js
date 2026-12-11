@@ -35,7 +35,7 @@ test('all declared dashboard widgets return valid Gladys widget content with emp
 });
 
 test('lock card only shows available status and the low-battery warning when active', async () => {
-  const content = await WIDGETS.tuya_lock_card.get(gladys, {
+  const content = await WIDGETS.tuya_security.get(gladys, {
     settings: {},
     language: 'es',
     units: 'metric',
@@ -55,7 +55,7 @@ test('lock card omits battery-low warning when Tuya does not report it', async (
     { code: 'residual_electricity', value: 80 },
     { code: 'automatic_lock', value: false },
   ]);
-  const content = await WIDGETS.tuya_lock_card.get(gladys, {
+  const content = await WIDGETS.tuya_security.get(gladys, {
     settings: {},
     language: 'es',
     units: 'metric',
@@ -67,11 +67,23 @@ test('lock card omits battery-low warning when Tuya does not report it', async (
 
 test('combined media widget never sends a remote command while rendering dashboard content', async () => {
   // With no discovered IR devices this renders the empty-state path and makes no API call.
-  const content = await WIDGETS.tuya_media_remotes.get(gladys, {
+  const content = await WIDGETS.tuya_ir_rf.get(gladys, {
     settings: {},
     language: 'es',
     units: 'metric',
     config,
   });
   assert.deepEqual(validateWidgetContent(content), []);
+});
+
+test('security alarm commands reject a wrong PIN before resolving the target or sending a command', async () => {
+  const pinConfig = normalizeConfig({ ...config, alarm_pin: '1234' });
+  await assert.rejects(
+    WIDGETS.tuya_security.action(gladys, {
+      actionKey: 'arm_alarm',
+      params: { pin: '9999', target: '{}' },
+      config: pinConfig,
+    }),
+    /PIN de alarma incorrecto/,
+  );
 });

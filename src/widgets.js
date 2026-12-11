@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { createLogger, WIDGET_COLORS } from '@gladysassistant/integration-sdk';
 import { clearTuyaCredentialsFromError, hasTuyaCredentials, hasTuyaAccount } from './config.js';
 import { getLatestTuyaLockStatus } from './devices/tuyaLock.js';
@@ -328,6 +329,44 @@ async function runBinaryAction({ params, config }, allowedKinds) {
   };
 }
 
+function getConfiguredAlarmPin(config) {
+  const pin = String(config?.alarm_pin ?? '').trim();
+  return /^\d{4,12}$/.test(pin) ? pin : '';
+}
+
+function verifyAlarmPin(config, suppliedPin) {
+  const configuredPin = getConfiguredAlarmPin(config);
+  if (!configuredPin) {
+    throw new Error(
+      'Configura un PIN de alarma de 4 a 12 dígitos en los ajustes de Zakro Tuya Home.',
+    );
+  }
+
+  const candidate = String(suppliedPin ?? '').trim();
+  if (!/^\d{4,12}$/.test(candidate)) {
+    throw new Error('Introduce el PIN de alarma de 4 a 12 dígitos.');
+  }
+
+  const expectedBuffer = Buffer.from(configuredPin, 'utf8');
+  const candidateBuffer = Buffer.from(candidate, 'utf8');
+  if (
+    expectedBuffer.length !== candidateBuffer.length ||
+    !timingSafeEqual(expectedBuffer, candidateBuffer)
+  ) {
+    throw new Error('PIN de alarma incorrecto. No se ha enviado ninguna orden.');
+  }
+}
+
+function alarmPinField() {
+  return {
+    key: 'pin',
+    type: 'string',
+    label: LOCALIZED('PIN de alarma'),
+    placeholder: LOCALIZED('Introduce el PIN configurado'),
+    required: true,
+  };
+}
+
 function alarmModeTargetOptions(devices, intent) {
   const options = [];
   for (const device of devices.filter((entry) => entry.kind === 'alarm')) {
@@ -364,8 +403,17 @@ function alarmModeTargetOptions(devices, intent) {
   return options.slice(0, 50);
 }
 
-function alarmControlComponents(devices) {
+function alarmControlComponents(devices, config) {
   const components = [];
+  if (!getConfiguredAlarmPin(config)) {
+    return [
+      {
+        type: 'text',
+        variant: 'caption',
+        text: 'Configura un PIN de alarma (4-12 dígitos) en los ajustes de Zakro Tuya Home.',
+      },
+    ];
+  }
   const armTargets = [
     ...controlsFor(devices, {
       kinds: ['alarm'],
@@ -384,7 +432,7 @@ function alarmControlComponents(devices) {
     'Armar alarma',
     'shield-check',
     'arm_alarm',
-    [selectField('target', 'Central y modo de armado', armTargets)],
+    [selectField('target', 'Central y modo de armado', armTargets), alarmPinField()],
     'danger',
     true,
   );
@@ -394,7 +442,7 @@ function alarmControlComponents(devices) {
     'Desarmar',
     'shield-off',
     'disarm_alarm',
-    [selectField('target', 'Central y modo desarmado', disarmTargets)],
+    [selectField('target', 'Central y modo desarmado', disarmTargets), alarmPinField()],
     'secondary',
     true,
   );
@@ -428,7 +476,7 @@ function alarmControlComponents(devices) {
       'Modo de alarma',
       'sliders',
       'set_alarm_mode',
-      [selectField('target', 'Central y modo', modeOptions.slice(0, 50))],
+      [selectField('target', 'Central y modo', modeOptions.slice(0, 50)), alarmPinField()],
       'secondary',
       true,
     );
@@ -439,7 +487,7 @@ function alarmControlComponents(devices) {
     components.push({
       type: 'text',
       variant: 'caption',
-      text: 'Tuya no ha declarado funciones de armado o desarmado para esta central. Revisa los códigos DP de la alarma en Tuya IoT.',
+      text: 'La central no publica funciones de armado o desarmado en Tuya.',
     });
   }
   return components;
@@ -447,7 +495,7 @@ function alarmControlComponents(devices) {
 
 function categoryWidget({ key, title, intro, kinds, controls = {} }) {
   return {
-    async get() {
+    async get(_gladys, { config }) {
       const all = getTuyaDeviceSummaries();
       const devices = all.filter((device) => kinds.includes(device.kind));
       if (!devices.length) return emptyWidget(title, intro);
@@ -459,19 +507,20 @@ function categoryWidget({ key, title, intro, kinds, controls = {} }) {
           items: devices.slice(0, 12).map((device) => deviceCard(device)),
         },
       ];
-      if (devices.length > 12)
+      if (controls.alarmControls) components.push(...alarmControlComponents(all, config));
+      else components.push(...controlComponents(all, kinds, controls));
+      if (devices.length > 12 && components.length < 8)
         components.push({
           type: 'text',
           variant: 'caption',
           text: `Mostrando 12 de ${devices.length} dispositivos.`,
         });
-      if (controls.alarmControls) components.push(...alarmControlComponents(all));
-      else components.push(...controlComponents(all, kinds, controls));
-      return { ttl_seconds: 30, components: components.slice(0, 7) };
+      return { ttl_seconds: 30, components: components.slice(0, 8) };
     },
     async action(gladys, context) {
       const actionKey = context.actionKey;
       if (actionKey === 'arm_alarm' || actionKey === 'disarm_alarm') {
+        verifyAlarmPin(context.config, context.params?.pin);
         const target = parseControlTarget(context.params.target);
         const controlType = target.controlType === 'select' ? 'select' : 'binary';
         const value =
@@ -499,6 +548,7 @@ function categoryWidget({ key, title, intro, kinds, controls = {} }) {
         };
       }
       if (actionKey === 'set_alarm_mode') {
+        verifyAlarmPin(context.config, context.params?.pin);
         const target = parseControlTarget(context.params.target);
         await executeTuyaDeviceCommand(context.config, {
           deviceId: target.deviceId,
@@ -1059,101 +1109,124 @@ export const WIDGETS = {
   }),
 };
 
-// Keep the full category handlers internally, but expose only five widgets in Gladys.
-const legacyCameraWidget = WIDGETS.tuya_cameras;
-const legacyIrRfWidget = WIDGETS.tuya_ir_rf;
+// Gladys accepts a maximum of five dashboard widgets per integration.
+// Keep security, sensors, cameras, IR/RF remotes and general appliance controls independent.
+const legacyLockWidget = WIDGETS[LOCK_WIDGET];
 
-WIDGETS.tuya_controls = categoryWidget({
-  key: 'tuya_controls',
-  title: 'Controles Tuya',
-  intro:
-    'Luces, enchufes, interruptores y ventiladores. Los aparatos multimedia y de ambiente tienen controles en la tarjeta de dispositivos.',
-  kinds: ['light', 'plug', 'switch', 'fan'],
-  controls: { brightness: true, fanSpeed: true, binaryCategory: 'any' },
-});
-
-WIDGETS.tuya_environment_safety = categoryWidget({
-  key: 'tuya_environment_safety',
-  title: 'Ambiente y seguridad',
-  intro:
-    'Estado de sensores y controles reales de armado/desarmado cuando la central Tuya los expone.',
-  kinds: ['air_quality', 'smoke', 'leak', 'motion', 'contact', 'alarm', 'sensor', 'button'],
-  controls: { alarmControls: true },
-});
-
-WIDGETS.tuya_media_remotes = {
+WIDGETS.tuya_security = {
   async get(gladys, context) {
-    const cameraResult = await legacyCameraWidget.get(gladys, context);
-    const remoteResult = await legacyIrRfWidget.get(gladys, context);
-    const cameraList = cameraResult.components.find((component) => component.type === 'card-list');
-    const remoteList = remoteResult.components.find((component) => component.type === 'card-list');
-    const cameraItems = Array.isArray(cameraList?.items) ? cameraList.items : [];
-    const remoteItems = Array.isArray(remoteList?.items) ? remoteList.items : [];
+    const config = context.config;
+    const lockContent = await legacyLockWidget.get(gladys, context);
+    const devices = getTuyaDeviceSummaries();
+    const alarms = devices.filter((device) => device.kind === 'alarm');
+    const components = [{ type: 'text', variant: 'heading', text: 'SEGURIDAD Y ALARMA' }];
 
-    // Camera entries get priority, so a large remote list cannot hide the cameras.
-    const mergedItems = [
-      ...cameraItems.map((item) => ({
-        ...item,
-        subtitle: `Cámara · ${item.subtitle || 'Tuya'}`.slice(0, 80),
-      })),
-      ...remoteItems.map((item) => ({
-        ...item,
-        subtitle: `Mando IR/RF · ${item.subtitle || 'Tuya'}`.slice(0, 80),
-      })),
-    ].slice(0, 12);
-
-    const remoteButtons = remoteResult.components.filter(
-      (component) => component.type === 'button',
+    // Reuse the lock connection/status and unlock action without duplicating its battery tile.
+    components.push(
+      ...lockContent.components.filter(
+        (component) => component.type === 'status' || component.type === 'button',
+      ),
     );
-    const quickButtons = remoteButtons
-      .filter((component) => /^send_ir_key_/.test(component.action?.key || ''))
-      .slice(0, 3);
-    const selectButton = remoteButtons.find(
-      (component) => component.action?.key === 'send_ir_command',
-    );
-    const missingMessage =
-      cameraItems.length === 0 && remoteItems.length === 0
-        ? 'No hay cámaras ni mandos IR/RF disponibles. Añade el UID de Smart Life, habilita las API correspondientes y ejecuta Descubrir.'
-        : cameraItems.length === 0
-          ? 'No hay cámaras detectadas. Comprueba el UID, la lista de dispositivos y los permisos de vídeo de Tuya.'
-          : remoteItems.length === 0
-            ? 'No hay mandos IR/RF listados. Los controles RF dependen de que Tuya exponga una API compatible.'
-            : 'Las cámaras muestran una vista previa por imágenes. El vídeo continuo requiere una fuente RTSP o un servicio de retransmisión compatible.';
-    const components = [{ type: 'text', variant: 'heading', text: 'Cámaras y mandos Tuya' }];
-    if (mergedItems.length > 0) {
-      components.push({ type: 'card-list', display: 'grid', items: mergedItems });
+    if (alarms.length) {
       components.push({
-        type: 'text',
-        variant: 'caption',
-        text:
-          mergedItems.length === 12 && cameraItems.length + remoteItems.length > 12
-            ? `Mostrando 12 de ${cameraItems.length + remoteItems.length} elementos. Para ver imágenes, añade las cámaras desde el selector nativo de cámaras de Gladys.`
-            : missingMessage,
+        type: 'card-list',
+        display: 'list',
+        items: alarms.slice(0, 8).map((device) => deviceCard(device)),
       });
-    } else {
-      components.push({ type: 'text', variant: 'body', text: missingMessage });
     }
-    components.push(...quickButtons);
-    if (selectButton) components.push(selectButton);
+
+    components.push(...alarmControlComponents(alarms, config));
     return { ttl_seconds: 30, components: components.slice(0, 8) };
   },
   async action(gladys, context) {
-    if (typeof legacyIrRfWidget.action !== 'function') {
-      throw new Error('Los mandos IR no tienen acciones disponibles.');
+    const { actionKey, params, config } = context;
+    if (actionKey === UNLOCK_ACTION) {
+      return legacyLockWidget.action(gladys, context);
     }
-    return legacyIrRfWidget.action(gladys, context);
+    if (!['arm_alarm', 'disarm_alarm', 'set_alarm_mode'].includes(actionKey)) {
+      throw new Error('Acción de seguridad no reconocida.');
+    }
+
+    // The PIN is checked server-side before any alarm command is sent.
+    verifyAlarmPin(config, params?.pin);
+    const target = parseControlTarget(params?.target);
+    const controlType =
+      actionKey === 'set_alarm_mode' || target.controlType === 'select' ? 'select' : 'binary';
+    const value =
+      controlType === 'select'
+        ? target.value
+        : actionKey === 'arm_alarm'
+          ? 1
+          : target.purpose === 'alarm_disarm'
+            ? 1
+            : 0;
+
+    await executeTuyaDeviceCommand(config, {
+      deviceId: target.deviceId,
+      code: target.code,
+      value,
+      controlType,
+      allowedKinds: ['alarm'],
+    });
+
+    const message =
+      actionKey === 'arm_alarm'
+        ? 'Orden de armado enviada a Tuya.'
+        : actionKey === 'disarm_alarm'
+          ? 'Orden de desarmado enviada a Tuya.'
+          : 'Modo de alarma actualizado.';
+    return {
+      en: 'Tuya accepted the alarm command.',
+      es: message,
+      fr: 'Commande d’alarme envoyée à Tuya.',
+    };
   },
 };
 
+WIDGETS.tuya_sensors = categoryWidget({
+  key: 'tuya_sensors',
+  title: 'Sensores Tuya',
+  intro:
+    'No hay sensores detectados. Ejecuta Descubrir; se mostrarán temperatura, humedad, movimiento, contactos, fugas, humo y calidad del aire cuando la API los publique.',
+  kinds: ['air_quality', 'smoke', 'leak', 'motion', 'contact', 'sensor', 'button'],
+});
+
+WIDGETS.tuya_controls = categoryWidget({
+  key: 'tuya_controls',
+  title: 'Controles y aparatos Tuya',
+  intro:
+    'No hay aparatos controlables detectados. Ejecuta Descubrir; aparecerán las funciones compatibles de luces, enchufes, ventiladores, humidificadores, deshumidificadores, televisores, altavoces y pantallas.',
+  kinds: [
+    'light',
+    'plug',
+    'switch',
+    'fan',
+    'humidifier',
+    'dehumidifier',
+    'air_purifier',
+    'television',
+    'speaker',
+    'display',
+  ],
+  controls: {
+    brightness: true,
+    fanSpeed: true,
+    binaryCategory: 'any',
+    selectControl: true,
+    numericControl: true,
+    textControl: true,
+  },
+});
+
 for (const key of [
+  LOCK_WIDGET,
+  OVERVIEW_WIDGET,
   'tuya_lighting',
   'tuya_plugs',
   'tuya_fans',
   'tuya_air_quality',
-  'tuya_security',
-  'tuya_cameras',
-  'tuya_ir_rf',
-  'tuya_sensors',
+  'tuya_environment_safety',
+  'tuya_media_remotes',
   'tuya_buttons',
 ]) {
   delete WIDGETS[key];

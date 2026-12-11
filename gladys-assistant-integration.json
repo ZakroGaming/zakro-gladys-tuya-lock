@@ -244,6 +244,21 @@
       "default": ""
     },
     {
+      "key": "alarm_pin",
+      "type": "secret",
+      "label": {
+        "en": "Home alarm PIN",
+        "es": "PIN de la alarma de casa",
+        "fr": "Code PIN de l’alarme"
+      },
+      "description": {
+        "en": "Your own 4–12 digit PIN. Required before arm, disarm and alarm-mode commands.",
+        "es": "Tu PIN de 4 a 12 dígitos. Se exige para armar, desarmar y cambiar el modo de alarma.",
+        "fr": "Votre PIN de 4 à 12 chiffres. Requis pour armer, désarmer et changer le mode."
+      },
+      "required": false
+    },
+    {
       "key": "device_overrides_json",
       "type": "string",
       "label": {
@@ -296,78 +311,79 @@
   ],
   "widgets": [
     {
+      "key": "tuya_security",
       "label": {
-        "en": "Tuya Lock",
-        "es": "Cerradura Tuya",
-        "fr": "Serrure Tuya"
+        "en": "Security",
+        "es": "Seguridad",
+        "fr": "Sécurité"
       },
-      "icon": "lock",
-      "key": "tuya_lock_card",
       "description": {
-        "en": "Lock battery, status and unlock control.",
-        "es": "Bateria, estado y control de desbloqueo de la cerradura.",
-        "fr": "Batterie, etat et commande de deverrouillage de la serrure."
+        "en": "Lock status and alarm arm/disarm controls protected by your PIN.",
+        "es": "Estado de cerradura y controles de alarma protegidos por tu PIN.",
+        "fr": "État de la serrure et commandes d’alarme protégées par votre PIN."
       },
+      "icon": "shield-alert",
       "action_timeout_seconds": 30
     },
     {
+      "key": "tuya_sensors",
       "label": {
-        "en": "Tuya Devices",
-        "es": "Dispositivos Tuya",
-        "fr": "Appareils Tuya"
+        "en": "Sensors",
+        "es": "Sensores",
+        "fr": "Capteurs"
       },
-      "icon": "layout-grid",
-      "key": "tuya_devices_overview",
       "description": {
-        "en": "Overview of discovered devices and reported features.",
-        "es": "Resumen de los dispositivos detectados y sus funciones disponibles.",
-        "fr": "Apercu des appareils detectes et de leurs fonctions disponibles."
-      }
+        "en": "Independent sensor card for safety, motion, contact and air quality.",
+        "es": "Tarjeta independiente de seguridad, movimiento, contactos y calidad del aire.",
+        "fr": "Carte indépendante pour sécurité, mouvement, contacts et qualité de l’air."
+      },
+      "icon": "activity",
+      "action_timeout_seconds": 15
+    },
+    {
+      "key": "tuya_cameras",
+      "label": {
+        "en": "Cameras",
+        "es": "Cámaras",
+        "fr": "Caméras"
+      },
+      "description": {
+        "en": "Independent Tuya camera previews. Continuous video needs a compatible stream.",
+        "es": "Previsualizaciones de cámara Tuya. El vídeo continuo requiere un flujo compatible.",
+        "fr": "Aperçus des caméras Tuya. Le direct continu nécessite un flux compatible."
+      },
+      "icon": "video",
+      "action_timeout_seconds": 30
+    },
+    {
+      "key": "tuya_ir_rf",
+      "label": {
+        "en": "IR/RF Remotes",
+        "es": "Mandos IR/RF",
+        "fr": "Télécommandes IR/RF"
+      },
+      "description": {
+        "en": "Independent card for Tuya IR remotes and their supported buttons.",
+        "es": "Tarjeta independiente de mandos IR Tuya y botones disponibles.",
+        "fr": "Carte indépendante pour les télécommandes IR Tuya et leurs touches."
+      },
+      "icon": "radio",
+      "action_timeout_seconds": 30
     },
     {
       "key": "tuya_controls",
       "label": {
-        "en": "Tuya Controls",
-        "es": "Controles Tuya",
-        "fr": "Commandes Tuya"
+        "en": "Appliance controls",
+        "es": "Controles de aparatos",
+        "fr": "Commandes des appareils"
       },
       "description": {
-        "en": "Combined controls for compatible lights, plugs, switches and fans.",
-        "es": "Controles combinados para luces, enchufes, interruptores y ventiladores compatibles.",
-        "fr": "Commandes regroupees pour les lumieres, prises, interrupteurs et ventilateurs compatibles."
+        "en": "Controls for lights, plugs, fans, humidifiers, TVs, speakers and displays.",
+        "es": "Controles de luces, enchufes, ventiladores, humidificadores, TV, altavoces y pantallas.",
+        "fr": "Commandes des lumières, prises, ventilateurs, humidificateurs, TV, haut-parleurs et écrans."
       },
       "icon": "sliders-horizontal",
-      "action_timeout_seconds": 15
-    },
-    {
-      "key": "tuya_environment_safety",
-      "label": {
-        "en": "Environment and Security",
-        "es": "Ambiente y seguridad",
-        "fr": "Environnement et securite"
-      },
-      "description": {
-        "en": "Air quality, safety, general sensor and button information.",
-        "es": "Informacion de calidad del aire, seguridad, sensores y pulsadores.",
-        "fr": "Informations sur la qualite de l air, la securite, les capteurs et les boutons."
-      },
-      "icon": "shield-alert",
-      "action_timeout_seconds": 15
-    },
-    {
-      "key": "tuya_media_remotes",
-      "label": {
-        "en": "Tuya Cameras and Remotes",
-        "es": "Cámaras y mandos Tuya",
-        "fr": "Cameras et telecommandes Tuya"
-      },
-      "description": {
-        "en": "Compatible camera stream links and supported Tuya infrared remote controls.",
-        "es": "Enlaces de video de camaras compatibles y controles de mandos infrarrojos Tuya.",
-        "fr": "Liens video des cameras compatibles et commandes infrarouges Tuya prises en charge."
-      },
-      "icon": "video",
-      "action_timeout_seconds": 30
+      "action_timeout_seconds": 20
     }
   ]
 }

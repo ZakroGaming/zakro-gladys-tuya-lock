@@ -40,6 +40,7 @@ export const DEFAULT_CONFIG = {
   device_id: '',
   language: 'es',
   user_id: '',
+  alarm_pin: '',
   device_overrides_json: '{}',
   poll_frequency: 300,
 };
@@ -59,6 +60,7 @@ export function normalizeConfig(raw = {}) {
     device_id: String(raw.device_id ?? DEFAULT_CONFIG.device_id).trim(),
     language,
     user_id: String(raw.user_id ?? DEFAULT_CONFIG.user_id).trim(),
+    alarm_pin: String(raw.alarm_pin ?? DEFAULT_CONFIG.alarm_pin).trim(),
     device_overrides_json:
       String(raw.device_overrides_json ?? DEFAULT_CONFIG.device_overrides_json).trim() || '{}',
     poll_frequency: Number.isFinite(pollFrequency)
