@@ -275,29 +275,66 @@ export async function unlockTuyaLock(config) {
 /** Obtain a temporary HLS URL from Tuya IoT Video Live Stream.
  * Availability depends on the camera model and the Video Live Stream service permissions.
  */
-export async function getCameraLiveStreamUrl(config, deviceId) {
+export async function getCameraLiveStreamUrl(config, deviceId, protocol = 'hls') {
   assertCloudConfig(config);
-  if (!config.user_id) throw new Error('Configura el UID de Smart Life para solicitar el directo.');
   if (!deviceId) throw new Error('Se requiere el ID de la cámara.');
+
+  const requestedProtocol = String(protocol).toLowerCase();
+  if (!['hls', 'rtsp'].includes(requestedProtocol)) {
+    throw new Error('El protocolo de cámara debe ser HLS o RTSP.');
+  }
+
   const accessToken = await getAccessToken(config);
-  const result = await callTuya(
-    config,
-    'POST',
-    `/v1.0/users/${encodeURIComponent(config.user_id)}/devices/${encodeURIComponent(deviceId)}/stream/actions/allocate`,
-    JSON.stringify({ type: 'hls' }),
-    accessToken,
+  const encodedId = encodeURIComponent(deviceId);
+  const endpoints = [];
+  if (config.user_id) {
+    endpoints.push({
+      label: 'UID',
+      path:
+        '/v1.0/users/' +
+        encodeURIComponent(config.user_id) +
+        '/devices/' +
+        encodedId +
+        '/stream/actions/allocate',
+    });
+  }
+  endpoints.push({
+    label: 'ID de dispositivo',
+    path: '/v1.0/devices/' + encodedId + '/stream/actions/allocate',
+  });
+
+  const errors = [];
+  for (const endpoint of endpoints) {
+    try {
+      const result = await callTuya(
+        config,
+        'POST',
+        endpoint.path,
+        JSON.stringify({ type: requestedProtocol }),
+        accessToken,
+      );
+      const value = typeof result?.url === 'string' ? result.url : '';
+      const parsed = new URL(value);
+      const allowedProtocol =
+        requestedProtocol === 'hls'
+          ? parsed.protocol === 'https:'
+          : ['https:', 'rtsp:', 'rtsps:'].includes(parsed.protocol);
+      if (!allowedProtocol || parsed.username || parsed.password || !parsed.hostname) {
+        throw new Error('Tuya no devolvió una URL de vídeo válida y segura.');
+      }
+      return value;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      errors.push(endpoint.label + ': ' + detail.slice(0, 110));
+    }
+  }
+
+  throw new Error(
+    'Tuya no proporcionó un flujo ' +
+      requestedProtocol.toUpperCase() +
+      '. ' +
+      errors.join(' | ').slice(0, 360),
   );
-  const value = typeof result?.url === 'string' ? result.url : '';
-  let parsed;
-  try {
-    parsed = new URL(value);
-  } catch {
-    parsed = null;
-  }
-  if (!parsed || parsed.protocol !== 'https:' || parsed.username || parsed.password) {
-    throw new Error('Tuya no devolvió una URL HTTPS válida para el directo.');
-  }
-  return value;
 }
 
 function normalizeTuyaList(result, keys) {

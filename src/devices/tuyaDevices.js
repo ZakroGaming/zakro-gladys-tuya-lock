@@ -10,12 +10,16 @@ import {
   getCameraLiveStreamUrl,
   getDeviceSpecification,
   getDeviceStatus,
+  getInfraredRemoteKeys,
+  getInfraredRemotes,
   getUserDevices,
   sendDeviceCommands,
+  sendInfraredKey,
 } from '../tuyaCloud.js';
 import { parseDeviceOverrides } from '../config.js';
 
 const DEVICE_TYPE = 'tuya-cloud-device';
+const MAX_IR_BUTTON_FEATURES_PER_HUB = 80;
 const deviceRegistry = new Map();
 const lastPolledAt = new Map();
 
@@ -613,7 +617,7 @@ function toBinary(raw) {
   return undefined;
 }
 
-function createFeature(gladys, deviceId, definition) {
+function createFeature(gladys, deviceId, definition, kind) {
   const ids = gladys.externalIds(DEVICE_TYPE, deviceId);
   const featureExternalId = ids.feature(definition.code);
   const feature = {
@@ -623,8 +627,9 @@ function createFeature(gladys, deviceId, definition) {
     type: definition.type,
     min: definition.min,
     max: definition.max,
-    read_only: !definition.writeable,
-    has_feedback: Boolean(definition.writeable),
+    read_only: !definition.writeable || kind === 'alarm',
+    has_feedback:
+      Boolean(definition.writeable) && kind !== 'alarm' && definition.controlType !== 'ir_key',
     keep_history: Boolean(definition.keep_history),
   };
   if (definition.unit) feature.unit = definition.unit;
@@ -633,7 +638,7 @@ function createFeature(gladys, deviceId, definition) {
   return { feature, binding: { ...definition, external_id: featureExternalId } };
 }
 
-function createDevice(gladys, device, spec, override) {
+async function createDevice(gladys, device, spec, override, config, logger) {
   const deviceId = device.id;
   const ids = gladys.externalIds(DEVICE_TYPE, deviceId);
   const kind = inferKind(device, spec, override);
@@ -1065,6 +1070,75 @@ function createDevice(gladys, device, spec, override) {
     }
   }
 
+  // Map only remote buttons returned by Tuya into native Gladys push-button features.
+  // The key list is read again before every transmission, so we never invent IR commands.
+  if (kind === 'ir_rf' && config?.user_id) {
+    let remotes = [];
+    try {
+      remotes = await getInfraredRemotes(config, deviceId);
+    } catch (error) {
+      logger?.warn?.(
+        'Unable to prepare IR controls for hub ' +
+          deviceId.slice(0, 6) +
+          ': ' +
+          String(error?.message || error).slice(0, 180),
+      );
+    }
+
+    let mappedIrButtons = 0;
+    for (const remote of remotes.slice(0, 8)) {
+      if (mappedIrButtons >= MAX_IR_BUTTON_FEATURES_PER_HUB) break;
+      let keys;
+      try {
+        keys = await getInfraredRemoteKeys(config, deviceId, remote.remote_id);
+      } catch (error) {
+        logger?.warn?.(
+          'Unable to read IR keys for hub ' +
+            deviceId.slice(0, 6) +
+            ': ' +
+            String(error?.message || error).slice(0, 180),
+        );
+        continue;
+      }
+
+      for (const key of keys) {
+        if (mappedIrButtons >= MAX_IR_BUTTON_FEATURES_PER_HUB) break;
+        if (key.key_id === '' && !key.key) continue;
+
+        const hashInput =
+          String(remote.remote_id) + '|' + String(key.key_id) + '|' + String(key.key);
+        const code = 'ir_' + createHash('sha256').update(hashInput).digest('hex').slice(0, 32);
+        const keyLabel = String(key.key_name || key.key || 'Botón IR').slice(0, 36);
+        const remoteLabel = String(remote.remote_name || 'Mando IR').slice(0, 28);
+        const command = {
+          infraredId: deviceId,
+          remoteId: remote.remote_id,
+          categoryId: remote.category_id,
+          keyId: key.key_id,
+          key: key.key,
+        };
+        definitions.set(code, {
+          code,
+          name: (remoteLabel + ' · ' + keyLabel).slice(0, 60),
+          category: C.BUTTON,
+          type: T.BUTTON.PUSH,
+          min: 0,
+          max: 1,
+          writeable: true,
+          keep_history: false,
+          controlType: 'ir_key',
+          irCommand: command,
+        });
+        mappedIrButtons += 1;
+      }
+    }
+    if (mappedIrButtons > 0) {
+      logger?.info?.(
+        'Mapped ' + mappedIrButtons + ' native IR button(s) for hub ' + deviceId.slice(0, 6) + '.',
+      );
+    }
+  }
+
   // Add read-only sensor features that are not already represented by a control feature.
   for (const [code, statusDef] of statusByCode.entries()) {
     if (definitions.has(code)) continue;
@@ -1076,7 +1150,7 @@ function createDevice(gladys, device, spec, override) {
   const features = [];
   const bindings = new Map();
   for (const definition of definitions.values()) {
-    const { feature, binding } = createFeature(gladys, deviceId, definition);
+    const { feature, binding } = createFeature(gladys, deviceId, definition, kind);
     features.push(feature);
     bindings.set(feature.external_id, binding);
   }
@@ -1175,7 +1249,7 @@ export async function discoverTuyaDevices(gladys, config, logger = undefined) {
       // Do not log the full Tuya response. The user's lock key and credentials must remain private.
     }
 
-    const discoveredDevice = createDevice(gladys, device, spec, override);
+    const discoveredDevice = await createDevice(gladys, device, spec, override, config, logger);
     if (discoveredDevice) discovered.push(discoveredDevice);
   }
 
@@ -1232,6 +1306,16 @@ export async function setTuyaDeviceValue(gladys, device, feature, value, config)
   const binding = managed.bindings.get(feature?.external_id);
   if (!binding || !binding.writeable) {
     throw new Error('This Tuya feature is read-only or is not supported by the integration.');
+  }
+  if (managed.kind === 'alarm') {
+    throw new Error('Usa el widget Alarma de casa para enviar órdenes protegidas por PIN.');
+  }
+  if (binding.controlType === 'ir_key' && binding.irCommand) {
+    if (!(value === 1 || value === '1' || value === true)) {
+      throw new Error('El botón IR solo admite una pulsación.');
+    }
+    await sendInfraredKey(config, binding.irCommand);
+    return true;
   }
   let commandValue = value;
   if (typeof binding.writeTransform === 'function') commandValue = binding.writeTransform(value);
@@ -1545,13 +1629,7 @@ function runFfmpeg(args, timeoutMs, inputBuffer = undefined) {
 }
 
 /** Capture a real frame from a Tuya HLS stream and return Gladys' camera image format. */
-export async function captureTuyaCameraImage(config, device) {
-  const managed = deviceRegistry.get(device?.external_id);
-  if (!managed || managed.kind !== 'camera') {
-    throw new Error('La cámara no está en el último descubrimiento de dispositivos Tuya.');
-  }
-
-  const streamUrl = await getCameraLiveStreamUrl(config, managed.id);
+async function captureJpegFromStream(streamUrl, protocol) {
   let jpeg = await runFfmpeg(
     [
       '-nostdin',
@@ -1560,6 +1638,7 @@ export async function captureTuyaCameraImage(config, device) {
       'error',
       '-rw_timeout',
       '7000000',
+      ...(protocol === 'rtsp' ? ['-rtsp_transport', 'tcp'] : []),
       '-i',
       streamUrl,
       '-frames:v',
@@ -1600,16 +1679,38 @@ export async function captureTuyaCameraImage(config, device) {
         'mjpeg',
         'pipe:1',
       ],
-      1800,
+      2500,
       jpeg,
     );
   }
   if (jpeg.length > MAX_GLADYS_CAMERA_IMAGE_BYTES) {
-    throw new Error(
-      'La imagen de la cámara sigue superando el máximo de 150 KB admitido por Gladys.',
-    );
+    throw new Error('La imagen de la cámara supera el máximo de 150 KB admitido por Gladys.');
   }
-  return `image/jpg;base64,${jpeg.toString('base64')}`;
+  return jpeg;
+}
+
+/** Capture a fresh JPEG, preferring HLS and falling back to RTSP when supported by Tuya. */
+export async function captureTuyaCameraImage(config, device) {
+  const managed = deviceRegistry.get(device?.external_id);
+  if (!managed || managed.kind !== 'camera') {
+    throw new Error('La cámara no está en el último descubrimiento de dispositivos Tuya.');
+  }
+
+  const errors = [];
+  for (const protocol of ['hls', 'rtsp']) {
+    try {
+      const streamUrl = await getCameraLiveStreamUrl(config, managed.id, protocol);
+      const jpeg = await captureJpegFromStream(streamUrl, protocol);
+      return 'image/jpg;base64,' + jpeg.toString('base64');
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      errors.push(protocol.toUpperCase() + ': ' + detail.slice(0, 180));
+    }
+  }
+
+  throw new Error(
+    'No se pudo obtener una captura de la cámara. ' + errors.join(' | ').slice(0, 380),
+  );
 }
 
 export function mapTuyaDeviceKindForTest(device, spec, override = undefined) {

@@ -1,7 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
 import { normalizeConfig, parseDeviceOverrides } from '../src/config.js';
-import { mapTuyaDeviceKindForTest, mapTuyaSensorForTest } from '../src/devices/tuyaDevices.js';
+import { clearTokenCache } from '../src/tuyaCloud.js';
+import {
+  clearTuyaDeviceRegistry,
+  discoverTuyaDevices,
+  isManagedTuyaDevice,
+  mapTuyaDeviceKindForTest,
+  mapTuyaSensorForTest,
+  setTuyaDeviceValue,
+} from '../src/devices/tuyaDevices.js';
 
 test('configuration stores optional Smart Life UID and JSON type overrides', () => {
   const config = normalizeConfig({
@@ -142,4 +151,76 @@ test('device names classify tower speakers, text displays, and televisions', () 
     mapTuyaDeviceKindForTest({ id: 'tv1', name: 'Televisor sala' }, { category: '' }),
     'television',
   );
+});
+
+test('IR hub discovery adds native button features and transmits only a real Tuya key', async () => {
+  const originalFetch = globalThis.fetch;
+  clearTokenCache();
+  clearTuyaDeviceRegistry();
+  const requests = [];
+  const okJson = (result) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({ success: true, result }),
+  });
+
+  globalThis.fetch = async (url, options = {}) => {
+    const requestUrl = String(url);
+    const method = options.method || 'GET';
+    const body = options.body;
+    requests.push({ url: requestUrl, method, body });
+    if (requestUrl.endsWith('/v1.0/token?grant_type=1')) {
+      return okJson({ access_token: 'ir-test-token', expire_time: 7200 });
+    }
+    if (
+      requestUrl.includes('/v1.0/users/ir-test-user/devices?page_no=1&page_size=50&from=sharing')
+    ) {
+      return okJson([]);
+    }
+    if (requestUrl.includes('/v1.0/users/ir-test-user/devices?page_no=1&page_size=50')) {
+      return okJson([
+        { id: 'ir-hub-1', name: 'Hub universal', category: 'ykq', online: true, status: [] },
+      ]);
+    }
+    if (requestUrl.endsWith('/v1.0/iot-03/devices/ir-hub-1/specification')) {
+      return okJson({ category: 'ykq', functions: [], status: [] });
+    }
+    if (requestUrl.endsWith('/v2.0/infrareds/ir-hub-1/remotes')) {
+      return okJson([{ remote_id: 'remote-1', category_id: 2, remote_name: 'Televisión' }]);
+    }
+    if (requestUrl.endsWith('/v2.0/infrareds/ir-hub-1/remotes/remote-1/keys')) {
+      return okJson([{ key_id: 1, key: 'power', key_name: 'Power' }]);
+    }
+    if (requestUrl.endsWith('/v2.0/infrareds/ir-hub-1/remotes/remote-1/raw/command')) {
+      return okJson(true);
+    }
+    throw new Error('Unexpected mocked Tuya URL: ' + requestUrl);
+  };
+
+  const config = normalizeConfig({
+    client_id: 'ir-test-client',
+    client_secret: 'ir-test-secret',
+    api_url: 'https://openapi.tuyaeu.com',
+    device_id: 'lock-device',
+    user_id: 'ir-test-user',
+  });
+  const gladys = createFakeGladys();
+
+  try {
+    const devices = await discoverTuyaDevices(gladys, config);
+    assert.equal(devices.length, 1);
+    assert.equal(devices[0].name, 'Hub universal');
+    assert.equal(isManagedTuyaDevice(devices[0]), true);
+    const feature = devices[0].features.find((entry) => entry.name === 'Televisión · Power');
+    assert.ok(feature, 'the real Tuya remote key is exposed as a native button');
+    assert.equal(feature.category, 'button');
+    assert.equal(feature.type, 'push');
+    assert.equal(feature.read_only, false);
+    await setTuyaDeviceValue(gladys, devices[0], feature, 1, config);
+    assert.ok(requests.some((entry) => entry.url.endsWith('/raw/command')));
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearTokenCache();
+    clearTuyaDeviceRegistry();
+  }
 });

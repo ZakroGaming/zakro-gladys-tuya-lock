@@ -157,6 +157,93 @@ test('HLS live URL requests use UID, camera device ID and HTTPS result', async (
   }
 });
 
+test('camera stream API falls back to the device-ID endpoint when the UID endpoint says CAMERA_NOT_FOUND', async () => {
+  const { getCameraLiveStreamUrl } = await import('../src/tuyaCloud.js');
+  const originalFetch = globalThis.fetch;
+  clearTokenCache();
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const requestUrl = String(url);
+    requests.push({ url: requestUrl, method: options.method, body: options.body });
+    if (requestUrl.endsWith('/v1.0/token?grant_type=1')) {
+      return okJson({ access_token: 'camera-fallback-token', expire_time: 7200 });
+    }
+    if (requestUrl.endsWith('/v1.0/users/uid-123/devices/camera-id/stream/actions/allocate')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: false, code: 'CAMERA_NOT_FOUND', msg: 'Camera not found' }),
+      };
+    }
+    if (requestUrl.endsWith('/v1.0/devices/camera-id/stream/actions/allocate')) {
+      return okJson({ url: 'https://stream.example.test/fallback.m3u8?temporary=1' });
+    }
+    throw new Error('Unexpected mocked Tuya URL: ' + requestUrl);
+  };
+
+  try {
+    const url = await getCameraLiveStreamUrl(
+      {
+        client_id: 'camera-fallback-client',
+        client_secret: 'camera-fallback-secret',
+        api_url: 'https://openapi.tuyaeu.com',
+        user_id: 'uid-123',
+      },
+      'camera-id',
+    );
+    assert.equal(url, 'https://stream.example.test/fallback.m3u8?temporary=1');
+    assert.ok(
+      requests.some((entry) =>
+        entry.url.endsWith('/v1.0/users/uid-123/devices/camera-id/stream/actions/allocate'),
+      ),
+    );
+    assert.ok(
+      requests.some((entry) =>
+        entry.url.endsWith('/v1.0/devices/camera-id/stream/actions/allocate'),
+      ),
+    );
+    assert.ok(
+      requests.every((entry) => entry.body === undefined || entry.body === '{"type":"hls"}'),
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearTokenCache();
+  }
+});
+
+test('camera allocator accepts an RTSP URL when RTSP is requested', async () => {
+  const { getCameraLiveStreamUrl } = await import('../src/tuyaCloud.js');
+  const originalFetch = globalThis.fetch;
+  clearTokenCache();
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const requestUrl = String(url);
+    if (requestUrl.endsWith('/v1.0/token?grant_type=1')) {
+      return okJson({ access_token: 'camera-rtsp-token', expire_time: 7200 });
+    }
+    requests.push({ url: requestUrl, method: options.method, body: options.body });
+    return okJson({ url: 'rtsp://stream.example.test/live' });
+  };
+
+  try {
+    const url = await getCameraLiveStreamUrl(
+      {
+        client_id: 'camera-rtsp-client',
+        client_secret: 'camera-rtsp-secret',
+        api_url: 'https://openapi.tuyaeu.com',
+        user_id: 'uid-123',
+      },
+      'camera-id',
+      'rtsp',
+    );
+    assert.equal(url, 'rtsp://stream.example.test/live');
+    assert.equal(requests[0].body, '{"type":"rtsp"}');
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearTokenCache();
+  }
+});
+
 test('IR key command only sends a key returned by Tuya for the selected remote', async () => {
   const { sendInfraredKey } = await import('../src/tuyaCloud.js');
   const originalFetch = globalThis.fetch;

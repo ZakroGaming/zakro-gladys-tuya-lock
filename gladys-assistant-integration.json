@@ -311,79 +311,34 @@
   ],
   "widgets": [
     {
-      "key": "tuya_security",
+      "key": "tuya_lock_card",
       "label": {
-        "en": "Security",
-        "es": "Seguridad",
-        "fr": "Sécurité"
+        "en": "Desktop Lock",
+        "es": "Cerradura de escritorio",
+        "fr": "Serrure de bureau"
       },
       "description": {
-        "en": "Lock status and alarm arm/disarm controls protected by your PIN.",
-        "es": "Estado de cerradura y controles de alarma protegidos por tu PIN.",
-        "fr": "État de la serrure et commandes d’alarme protégées par votre PIN."
+        "en": "Status, battery and remote unlock for the Tuya Bluetooth desktop lock.",
+        "es": "Estado, batería y desbloqueo remoto de la cerradura Bluetooth del escritorio.",
+        "fr": "État, batterie et déverrouillage à distance de la serrure Bluetooth."
+      },
+      "icon": "lock-keyhole",
+      "action_timeout_seconds": 30
+    },
+    {
+      "key": "tuya_security",
+      "label": {
+        "en": "Home Alarm",
+        "es": "Alarma de casa",
+        "fr": "Alarme de maison"
+      },
+      "description": {
+        "en": "Alarm status and PIN-protected arm, disarm and mode controls.",
+        "es": "Estado de alarma y controles de armado, desarmado y modo protegidos por PIN.",
+        "fr": "État et commandes d’armement, désarmement et modes protégés par PIN."
       },
       "icon": "shield-alert",
       "action_timeout_seconds": 30
-    },
-    {
-      "key": "tuya_sensors",
-      "label": {
-        "en": "Sensors",
-        "es": "Sensores",
-        "fr": "Capteurs"
-      },
-      "description": {
-        "en": "Independent sensor card for safety, motion, contact and air quality.",
-        "es": "Tarjeta independiente de seguridad, movimiento, contactos y calidad del aire.",
-        "fr": "Carte indépendante pour sécurité, mouvement, contacts et qualité de l’air."
-      },
-      "icon": "activity",
-      "action_timeout_seconds": 15
-    },
-    {
-      "key": "tuya_cameras",
-      "label": {
-        "en": "Cameras",
-        "es": "Cámaras",
-        "fr": "Caméras"
-      },
-      "description": {
-        "en": "Independent Tuya camera previews. Continuous video needs a compatible stream.",
-        "es": "Previsualizaciones de cámara Tuya. El vídeo continuo requiere un flujo compatible.",
-        "fr": "Aperçus des caméras Tuya. Le direct continu nécessite un flux compatible."
-      },
-      "icon": "video",
-      "action_timeout_seconds": 30
-    },
-    {
-      "key": "tuya_ir_rf",
-      "label": {
-        "en": "IR/RF Remotes",
-        "es": "Mandos IR/RF",
-        "fr": "Télécommandes IR/RF"
-      },
-      "description": {
-        "en": "Independent card for Tuya IR remotes and their supported buttons.",
-        "es": "Tarjeta independiente de mandos IR Tuya y botones disponibles.",
-        "fr": "Carte indépendante pour les télécommandes IR Tuya et leurs touches."
-      },
-      "icon": "radio",
-      "action_timeout_seconds": 30
-    },
-    {
-      "key": "tuya_controls",
-      "label": {
-        "en": "Appliance controls",
-        "es": "Controles de aparatos",
-        "fr": "Commandes des appareils"
-      },
-      "description": {
-        "en": "Controls for lights, plugs, fans, humidifiers, TVs, speakers and displays.",
-        "es": "Controles de luces, enchufes, ventiladores, humidificadores, TV, altavoces y pantallas.",
-        "fr": "Commandes des lumières, prises, ventilateurs, humidificateurs, TV, haut-parleurs et écrans."
-      },
-      "icon": "sliders-horizontal",
-      "action_timeout_seconds": 20
     }
   ]
 }

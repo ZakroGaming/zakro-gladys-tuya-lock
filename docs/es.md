@@ -2,7 +2,7 @@
 
 ## Uso privado e idioma
 
-El nombre de esta integración es Zakro Tuya Home. En la configuración puedes elegir Español, Inglés o Francés. Español es el idioma predeterminado. Gladys admite un máximo de cinco widgets por integración; las funciones se agrupan en cinco tarjetas.
+El nombre de esta integración es Zakro Tuya Home. Puedes elegir Español, Inglés o Francés. La integración publica exactamente dos widgets independientes: Cerradura de escritorio y Alarma de casa.
 
 ## Qué hace esta versión
 
@@ -11,7 +11,7 @@ El nombre de esta integración es Zakro Tuya Home. En la configuración puedes e
 - Mapea controles de encendido/apagado y brillo cuando las funciones del dispositivo lo permiten.
 - Mapea estados conocidos de batería, humo, fuga de agua, movimiento, contacto de puerta/ventana, temperatura, humedad, CO₂, PM2.5, VOC, calidad del aire y consumo eléctrico cuando aparecen en la especificación del dispositivo.
 - Permite sobrescribir el tipo detectado mediante un JSON por ID de dispositivo.
-- Añade una tarjeta de resumen de dispositivos Tuya para el Dashboard de Gladys.
+- Mantiene dos tarjetas independientes: cerradura de escritorio y alarma de casa protegida por PIN.
 
 ## Configuración
 
@@ -20,7 +20,7 @@ El nombre de esta integración es Zakro Tuya Home. En la configuración puedes e
 3. Copia el UID de la cuenta Smart Life vinculada en `Smart Life / Tuya user UID`.
 4. Pulsa Guardar y después abre la pestaña Descubrir de la integración.
 5. Revisa los nuevos dispositivos en Gladys y asígnalos a sus habitaciones.
-6. Añade el widget `Dispositivos Tuya` al Dashboard si quieres ver un resumen.
+6. Añade los widgets `Cerradura de escritorio` y `Alarma de casa` al Dashboard.
 
 La integración usa `GET /v1.0/users/{uid}/devices` para enumerar los dispositivos, `GET /v1.0/iot-03/devices/{device_id}/specification` para consultar sus funciones y `GET /v1.0/iot-03/devices/{device_id}/status` para leer estados. Los controles que se exponen se limitan a funciones que Tuya declara en la especificación.
 
@@ -48,8 +48,8 @@ Tipos permitidos: `auto`, `light`, `plug`, `switch`, `fan`, `smoke`, `alarm`, `a
 
 - La disponibilidad de cada estado depende de los códigos que Tuya devuelva para ese modelo y de los permisos de la cuenta.
 - Si un dispositivo no tiene una función reconocida, se mantiene visible como dispositivo con funciones pendientes de mapear; no se inventa un estado.
-- Las cámaras Tuya de categoría `sp` se publican como dispositivos nativos de cámara de Gladys. La integración usa FFmpeg para extraer imágenes JPEG de la URL HLS temporal y publica una imagen nueva aproximadamente cada 30 segundos. El enlace HLS abre el directo fuera de la tarjeta personalizada; Gladys no permite incrustar un reproductor de vídeo dentro de un widget de integración. Se necesitan permisos de Tuya IoT Video Live Stream y una cámara compatible.
-- Los hubs IR/RF se pueden detectar, pero los mandos, códigos aprendidos y teclas del control remoto necesitan una implementación específica del servicio IR/RF de Tuya.
+- Las cámaras Tuya compatibles se publican como dispositivos nativos de Gladys. Para capturar imágenes, la integración prueba HLS y, si no funciona, RTSP; también prueba las dos rutas documentadas de asignación de flujo de Tuya. La compatibilidad real depende del modelo y de la respuesta del servicio de vídeo.
+- Los hubs IR muestran botones nativos de Gladys para las teclas reales devueltas por Tuya. Cada pulsación vuelve a validar el mando y la tecla. Los hubs que no expongan una API compatible, en especial ciertos dispositivos RF, no se pueden controlar mediante esta API.
 - Los botones físicos Zigbee suelen ser eventos; el sondeo de estados no garantiza eventos inmediatos ni permite pulsarlos de forma remota.
 - Detectores de humo, alarmas y sensores de agua solo se presentan con estados compatibles que realmente exponga Tuya. No uses la integración como único sistema de seguridad.
 - Esta versión no bloquea la cerradura Bluetooth. La tarjeta conserva la acción de desbloqueo existente, pero la compatibilidad real del comando depende del modelo y de la API habilitada.
@@ -60,8 +60,11 @@ Si no aparecen otros dispositivos, verifica que el UID corresponde a la cuenta S
 
 ## Tarjetas de dashboard
 
-La integracion incluye cinco widgets agrupados: cerradura, resumen de dispositivos, controles de luces/enchufes/interruptores/ventiladores, ambiente y seguridad, y camaras/mandos IR-RF. Añadelos desde el Dashboard de Gladys.
+La integración publica exactamente dos widgets personalizados e independientes:
 
-Los controles solo aparecen cuando la especificación Tuya declara una función de escritura. Puedes clasificar un enchufe como luz o asignar los canales de luz y ventilador mediante `device_overrides_json` usando los IDs reales de los dispositivos. Las lecturas de aire, humo, fugas y contactos dependen de los códigos que cada modelo reporte.
+- tuya_lock_card: cerradura de escritorio, con estado de conexión, batería, aviso de batería baja y acción Desbloquear.
+- tuya_security: alarma de casa, con panel independiente para armar, desarmar y cambiar el modo que anuncie la central. Las acciones de alarma requieren un PIN de 4 a 12 dígitos validado en el servidor.
 
-Las cámaras de categoría `sp` aparecen como cámaras nativas de Gladys y reciben imágenes actualizadas aproximadamente cada 30 segundos a partir del flujo HLS de Tuya. El widget combinado muestra hasta 12 elementos por los límites de Gladys. Para las cámaras, añade también el widget nativo Cámara del panel y selecciona cada dispositivo. El enlace HLS del widget personalizado abre el directo fuera de la tarjeta; no se puede incrustar vídeo continuo dentro de un widget de integración. Los mandos IR usan las teclas que entrega la API de Tuya; los mandos RF solo funcionarán si el hub expone una API compatible. Los pulsadores Zigbee pueden requerir una suscripción de eventos para no perder pulsaciones breves.
+Los sensores, luces, aparatos, cámaras y hubs IR/RF siguen apareciendo como dispositivos nativos de Gladys; no se crean widgets personalizados adicionales. Los hubs IR muestran botones nativos por cada tecla que devuelve Tuya y la integración vuelve a validar el mando y la tecla antes de enviar una orden. Se limita la exposición a 80 botones IR por hub.
+
+Las cámaras compatibles reciben capturas JPEG desde FFmpeg. La integración intenta el flujo HLS, prueba la ruta alternativa de Tuya por ID de dispositivo y, si HLS falla, intenta RTSP. Si las dos vías fallan, la cámara o la cuenta no están ofreciendo un flujo compatible y el registro mostrará los errores devueltos por Tuya. Un test local no puede certificar la compatibilidad de cada cámara real.

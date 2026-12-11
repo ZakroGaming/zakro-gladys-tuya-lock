@@ -1109,45 +1109,34 @@ export const WIDGETS = {
   }),
 };
 
-// Gladys accepts a maximum of five dashboard widgets per integration.
-// Keep security, sensors, cameras, IR/RF remotes and general appliance controls independent.
-const legacyLockWidget = WIDGETS[LOCK_WIDGET];
-
 WIDGETS.tuya_security = {
-  async get(gladys, context) {
-    const config = context.config;
-    const lockContent = await legacyLockWidget.get(gladys, context);
-    const devices = getTuyaDeviceSummaries();
-    const alarms = devices.filter((device) => device.kind === 'alarm');
-    const components = [{ type: 'text', variant: 'heading', text: 'SEGURIDAD Y ALARMA' }];
+  async get(_gladys, { config }) {
+    const alarms = getTuyaDeviceSummaries().filter((device) => device.kind === 'alarm');
+    const components = [{ type: 'text', variant: 'heading', text: 'ALARMA DE CASA' }];
 
-    // Reuse the lock connection/status and unlock action without duplicating its battery tile.
-    components.push(
-      ...lockContent.components.filter(
-        (component) => component.type === 'status' || component.type === 'button',
-      ),
-    );
-    if (alarms.length) {
+    if (alarms.length === 0) {
+      components.push({
+        type: 'text',
+        variant: 'body',
+        text: 'No se ha detectado una central de alarma. Ejecuta Descubrir y revisa el tipo del dispositivo.',
+      });
+    } else {
       components.push({
         type: 'card-list',
         display: 'list',
         items: alarms.slice(0, 8).map((device) => deviceCard(device)),
       });
+      components.push(...alarmControlComponents(alarms, config));
     }
 
-    components.push(...alarmControlComponents(alarms, config));
     return { ttl_seconds: 30, components: components.slice(0, 8) };
   },
-  async action(gladys, context) {
-    const { actionKey, params, config } = context;
-    if (actionKey === UNLOCK_ACTION) {
-      return legacyLockWidget.action(gladys, context);
-    }
+  async action(_gladys, { actionKey, params, config }) {
     if (!['arm_alarm', 'disarm_alarm', 'set_alarm_mode'].includes(actionKey)) {
-      throw new Error('Acción de seguridad no reconocida.');
+      throw new Error('Acción de alarma no reconocida.');
     }
 
-    // The PIN is checked server-side before any alarm command is sent.
+    // Validate the PIN on the server before parsing the target or sending a command.
     verifyAlarmPin(config, params?.pin);
     const target = parseControlTarget(params?.target);
     const controlType =
@@ -1169,67 +1158,23 @@ WIDGETS.tuya_security = {
       allowedKinds: ['alarm'],
     });
 
-    const message =
-      actionKey === 'arm_alarm'
-        ? 'Orden de armado enviada a Tuya.'
-        : actionKey === 'disarm_alarm'
-          ? 'Orden de desarmado enviada a Tuya.'
-          : 'Modo de alarma actualizado.';
     return {
       en: 'Tuya accepted the alarm command.',
-      es: message,
+      es:
+        actionKey === 'arm_alarm'
+          ? 'Orden de armado enviada a Tuya.'
+          : actionKey === 'disarm_alarm'
+            ? 'Orden de desarmado enviada a Tuya.'
+            : 'Modo de alarma actualizado.',
       fr: 'Commande d’alarme envoyée à Tuya.',
     };
   },
 };
 
-WIDGETS.tuya_sensors = categoryWidget({
-  key: 'tuya_sensors',
-  title: 'Sensores Tuya',
-  intro:
-    'No hay sensores detectados. Ejecuta Descubrir; se mostrarán temperatura, humedad, movimiento, contactos, fugas, humo y calidad del aire cuando la API los publique.',
-  kinds: ['air_quality', 'smoke', 'leak', 'motion', 'contact', 'sensor', 'button'],
-});
-
-WIDGETS.tuya_controls = categoryWidget({
-  key: 'tuya_controls',
-  title: 'Controles y aparatos Tuya',
-  intro:
-    'No hay aparatos controlables detectados. Ejecuta Descubrir; aparecerán las funciones compatibles de luces, enchufes, ventiladores, humidificadores, deshumidificadores, televisores, altavoces y pantallas.',
-  kinds: [
-    'light',
-    'plug',
-    'switch',
-    'fan',
-    'humidifier',
-    'dehumidifier',
-    'air_purifier',
-    'television',
-    'speaker',
-    'display',
-  ],
-  controls: {
-    brightness: true,
-    fanSpeed: true,
-    binaryCategory: 'any',
-    selectControl: true,
-    numericControl: true,
-    textControl: true,
-  },
-});
-
-for (const key of [
-  LOCK_WIDGET,
-  OVERVIEW_WIDGET,
-  'tuya_lighting',
-  'tuya_plugs',
-  'tuya_fans',
-  'tuya_air_quality',
-  'tuya_environment_safety',
-  'tuya_media_remotes',
-  'tuya_buttons',
-]) {
-  delete WIDGETS[key];
+// Exactly two custom widgets are exposed. Cameras, sensors, IR hubs and appliances
+// remain native Gladys devices and do not require additional dashboard widgets.
+for (const key of Object.keys(WIDGETS)) {
+  if (key !== LOCK_WIDGET && key !== 'tuya_security') delete WIDGETS[key];
 }
 
 export function refreshWidgets(gladys) {

@@ -7,7 +7,7 @@
 - Contrôles marche/arrêt et luminosité lorsque la spécification de l'appareil les déclare.
 - Lecture des états compatibles de batterie, fumée, fuite d'eau, mouvement, contact, température, humidité, CO₂, PM2.5, VOC, qualité de l'air et mesures électriques.
 - Surcharges du type et du nom de chaque appareil dans un JSON.
-- Widget de résumé des appareils Tuya pour le tableau de bord Gladys.
+- Deux widgets indépendants : la serrure de bureau et l’alarme de la maison protégée par PIN.
 
 ## Configuration
 
@@ -16,7 +16,7 @@
 3. Saisissez l'UID du compte associé dans `Smart Life / Tuya user UID`.
 4. Enregistrez, puis ouvrez l'onglet Découverte de l'intégration.
 5. Vérifiez les appareils découverts dans Gladys et attribuez-les aux pièces.
-6. Ajoutez le widget `Tuya devices` au tableau de bord si souhaité.
+6. Ajoutez les widgets `Serrure de bureau` et `Alarme de maison` au tableau de bord.
 
 L'intégration utilise `GET /v1.0/users/{uid}/devices`, `GET /v1.0/iot-03/devices/{device_id}/specification` et `GET /v1.0/iot-03/devices/{device_id}/status`. Seules les commandes déclarées dans la spécification Tuya sont exposées.
 
@@ -37,16 +37,16 @@ Types autorisés : `auto`, `light`, `plug`, `switch`, `fan`, `smoke`, `alarm`, `
 
 - La disponibilité des états dépend des codes fournis par chaque modèle et des autorisations cloud.
 - Les appareils sans fonction reconnue restent visibles avec un indicateur neutre, sans état inventé.
-- La vidéo en direct et les captures des caméras Tuya ne sont pas incluses dans cette version.
-- Les hubs IR/RF sont détectés, mais la liste des télécommandes, les codes appris et les touches nécessitent une implémentation spécifique.
+- Les captures caméra utilisent FFmpeg : HLS est essayé en premier, puis la route Tuya par ID de l’appareil et RTSP si nécessaire. La compatibilité doit être vérifiée sur le modèle réel.
+- Les hubs IR exposent des boutons natifs Gladys pour les touches réellement fournies par Tuya. Chaque appui revalide la télécommande et la touche ; le RF dépend de l’API du hub.
 - Les boutons Zigbee sont des événements ; l'interrogation périodique ne garantit pas des événements instantanés.
 - Les détecteurs de fumée, alarmes et fuites affichent seulement les états réellement fournis par Tuya. N'utilisez pas cette intégration comme unique système de sécurité.
 - Le verrouillage à distance de la serrure Bluetooth n'est pas implémenté.
 
 ## Cartes du tableau de bord
 
-Des widgets distincts couvrent la serrure, le résumé, les lumières, les prises, les ventilateurs, la qualité de l'air, les capteurs de sécurité, les caméras, les hubs IR/RF, les capteurs généraux et les boutons. Ajoutez ceux dont vous avez besoin dans le tableau de bord Gladys.
+La manifest publie exactement deux widgets personnalisés et indépendants : tuya_lock_card pour la serrure de bureau et tuya_security pour l’alarme de la maison. Les commandes d’armement, de désarmement et de mode exigent le PIN configuré, vérifié côté serveur.
 
-Les commandes n'apparaissent que pour les fonctions modifiables déclarées par Tuya. `device_overrides_json` permet de classer une prise comme lumière ou de séparer la lumière et le moteur d'un ventilateur de plafond.
+Les autres appareils découverts restent des appareils natifs Gladys. Les hubs IR exposent des boutons poussoirs natifs pour les touches renvoyées par Tuya, avec une limite de 80 boutons par hub. Avant l’envoi, la télécommande et la touche sont vérifiées de nouveau. La compatibilité RF dépend de l’API du hub.
 
-Les cartes caméra demandent une URL HLS si le service Tuya IoT Video Live Stream est autorisé et pris en charge par la caméra. Le format standard des widgets Gladys ne peut pas intégrer un lecteur vidéo : le lien s'ouvre dans un lecteur/navigateur compatible. Les commandes IR sont vérifiées auprès de l'API Tuya ; le RF dépend des capacités du hub. Les événements courts des boutons Zigbee peuvent nécessiter un abonnement aux événements.
+Les caméras compatibles reçoivent des captures JPEG via FFmpeg. L’intégration essaie HLS, la route Tuya alternative par ID d’appareil, puis RTSP. La compatibilité doit être confirmée sur chaque modèle réel.

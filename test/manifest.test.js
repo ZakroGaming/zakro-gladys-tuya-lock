@@ -17,17 +17,10 @@ test('manifest declares the Zakro integration and versioned GHCR image', () => {
   assert.ok(manifest.description.en.length >= 10 && manifest.description.en.length <= 100);
   assert.ok(manifest.description.fr.length >= 10 && manifest.description.fr.length <= 100);
 });
-test('manifest declares all Tuya dashboard cards with valid short descriptions', () => {
-  assert.ok(manifest.widgets.length >= 1 && manifest.widgets.length <= 5);
+test('manifest declares exactly the independent desktop lock and home alarm widgets', () => {
+  assert.equal(manifest.widgets.length, 2);
   const keys = new Set(manifest.widgets.map((widget) => widget.key));
-  for (const key of [
-    'tuya_security',
-    'tuya_sensors',
-    'tuya_cameras',
-    'tuya_ir_rf',
-    'tuya_controls',
-  ])
-    assert.ok(keys.has(key), 'missing widget: ' + key);
+  assert.deepEqual([...keys].sort(), ['tuya_lock_card', 'tuya_security'].sort());
   for (const widget of manifest.widgets) {
     assert.match(widget.key, /^[a-z0-9_]{2,32}$/);
     for (const description of Object.values(widget.description))
