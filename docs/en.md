@@ -28,3 +28,7 @@ This version **does not remotely lock** the device: Tuya documents `open: false`
 - For API permission errors on the button, verify that the smart-lock API services are authorized for the Tuya IoT project.
 - If Tuya reports remote unlock is disabled, check the remote-unlock option in Smart Life and the device's compatibility.
 - Never share the Access Secret, tokens, temporary tickets, or passwords in logs or GitHub.
+
+## Dashboard card
+
+Add the **Tuya Lock** widget to a Gladys dashboard. It shows the latest battery value and the most recently polled Tuya status fields, plus a confirmation-protected **Unlock** button. The current Tuya status API response does not provide a confirmed door locked/unlocked state, gateway online state, or last-access event for this model, so the widget labels those fields as unavailable rather than guessing.

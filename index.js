@@ -9,7 +9,9 @@ import {
   createPoller,
   findBlueprintByDevice,
 } from './src/devices/index.js';
+import { clearLatestTuyaLockStatus, recordTuyaLockStatus } from './src/devices/tuyaLock.js';
 import { getDeviceStatus, clearTokenCache } from './src/tuyaCloud.js';
+import { WIDGETS, refreshWidgets } from './src/widgets.js';
 
 const gladys = new GladysIntegration();
 let config = normalizeConfig();
@@ -26,6 +28,7 @@ async function testConnection() {
     );
   }
   const status = await getDeviceStatus(config);
+  recordTuyaLockStatus(status);
   return status.length;
 }
 
@@ -57,10 +60,20 @@ gladys.onAction('test_connection', async () => {
   };
 });
 
+for (const [widgetKey, widget] of Object.entries(WIDGETS)) {
+  gladys.onWidgetGet(widgetKey, (request) => widget.get(gladys, { ...request, config }));
+  if (typeof widget.action === 'function') {
+    gladys.onWidgetAction(widgetKey, (actionKey, params, { settings }) =>
+      widget.action(gladys, { actionKey, params, settings, config }),
+    );
+  }
+}
 gladys.onConfigUpdated(async (newConfig) => {
   config = normalizeConfig(newConfig);
   clearTokenCache();
+  clearLatestTuyaLockStatus();
   await publishDiscovery();
+  refreshWidgets(gladys);
   try {
     if (hasTuyaCredentials(config)) {
       await testConnection();
@@ -83,7 +96,9 @@ gladys.onConfigUpdated(async (newConfig) => {
 gladys.on('connected', async () => {
   try {
     config = normalizeConfig(await gladys.getConfig());
+    clearLatestTuyaLockStatus();
     await publishDiscovery();
+    refreshWidgets(gladys);
     if (hasTuyaCredentials(config)) {
       await testConnection();
       await gladys.setConnectionStatus(true);

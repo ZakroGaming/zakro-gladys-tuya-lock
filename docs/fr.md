@@ -28,3 +28,7 @@ Cette version **ne verrouille pas à distance** l'appareil : Tuya documente le v
 - En cas d'erreur d'autorisation API, vérifiez que les services d'API de serrure sont autorisés pour le projet Tuya IoT.
 - Si Tuya indique que le déverrouillage distant est désactivé, vérifiez l'option dans Smart Life et la compatibilité de l'appareil.
 - Ne partagez jamais l'Access Secret, les jetons, les tickets temporaires ou les mots de passe dans les journaux ou sur GitHub.
+
+## Carte du tableau de bord
+
+Ajoutez le widget **Tuya Lock** à un tableau de bord Gladys. Il affiche la dernière valeur de batterie et les derniers états Tuya interrogés, avec un bouton **Déverrouiller** protégé par une confirmation. Pour ce modèle, la réponse actuelle de l'API d'état Tuya ne fournit pas l'état confirmé verrouillé/déverrouillé, l'état en ligne de la passerelle ni l'historique du dernier accès. Ces champs sont donc indiqués comme indisponibles.

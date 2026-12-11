@@ -11,6 +11,22 @@ const BATTERY_CODE = 'residual_electricity';
 const AUTO_LOCK_CODE = 'automatic_lock';
 const ALARM_CODE = 'alarm_lock';
 
+let latestTuyaLockStatus = null;
+
+export function recordTuyaLockStatus(statusList) {
+  const mapped = mapTuyaLockStatus(statusList);
+  latestTuyaLockStatus = { ...mapped, receivedAt: Date.now() };
+  return mapped;
+}
+
+export function getLatestTuyaLockStatus() {
+  return latestTuyaLockStatus;
+}
+
+export function clearLatestTuyaLockStatus() {
+  latestTuyaLockStatus = null;
+}
+
 export function mapTuyaLockStatus(statusList) {
   const byCode = new Map(statusList.map((item) => [item.code, item.value]));
   const mapped = {};
@@ -119,7 +135,7 @@ export const tuyaLock = {
 
   async onPoll(gladys, { config }) {
     const status = await getDeviceStatus(config);
-    const mapped = mapTuyaLockStatus(status);
+    const mapped = recordTuyaLockStatus(status);
     const ids = gladys.externalIds(DEVICE_TYPE, config.device_id);
     const states = [];
 

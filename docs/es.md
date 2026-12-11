@@ -28,3 +28,7 @@ Esta versión **no bloquea a distancia**: Tuya documenta el bloqueo remoto con `
 - Si el botón devuelve un error de permisos, verifica los servicios API de cerraduras y la autorización del proyecto Tuya IoT.
 - Si Tuya indica que el método no está habilitado, revisa la opción de desbloqueo remoto en Smart Life y la compatibilidad del dispositivo.
 - No compartas Access Secret, tokens, tickets temporales ni contraseñas en logs o GitHub.
+
+## Tarjeta del panel
+
+Añade el widget **Tuya Lock** a un panel de Gladys. Muestra la batería, los últimos estados Tuya consultados y un botón **Desbloquear** con confirmación. La respuesta actual de la API de estados de Tuya no proporciona para este modelo un estado confirmado de puerta bloqueada/desbloqueada, el estado en línea del hub ni el registro del último acceso. La tarjeta marca esos datos como no disponibles en lugar de inventarlos.
