@@ -1,61 +1,43 @@
-# Demo Devices Template
+# Zakro Tuya Bluetooth Lock
 
-This is the user documentation of the integration. Gladys re-hosts this file
-and shows a permanent **Documentation** link to it in the Configuration screen
-(in the user's language, with English as the fallback) — it is when
-configuring that the user needs it most. Keep the short onboarding hints in
-the `section` blocks of the manifest `config_schema`; put the long
-step-by-step (screenshots, troubleshooting…) here.
+## Overview
 
-## What you get
+This external Gladys integration monitors a Tuya Bluetooth Cabinet Lock connected through a Tuya gateway. The initial version uses the Tuya Cloud device-status API. It displays the battery reading, automatic-lock setting, and low-battery alert when the cloud reports those codes.
 
-Six demo devices show up after installation: a weather station (real data
-from Open-Meteo), a switch, a dimmable light, a smart plug with power
-metering, a motion sensor and a camera.
+## Prerequisites
+
+- Gladys Assistant 5.1.0 or newer.
+- A Tuya IoT Cloud project for Smart Home.
+- Your Smart Life account linked to the Tuya IoT project and the required IoT Core API service enabled.
+- The project's Access ID and Access Secret.
+- The device ID listed in Tuya IoT. The product ID `gumrixyt` is not the device ID.
 
 ## Configuration
 
-1. Open the **Configuration** tab of the integration.
-2. Set the **latitude** and **longitude** the demo weather station should
-   observe (they default to Paris), and pick your temperature unit.
-   The **refresh interval** sets how often the weather station and the
-   plug's power are read: every 5 minutes by default, every minute at most.
-3. Save: the devices appear in the **Discovery** tab, ready to be added.
+1. Open the integration's Configuration tab.
+2. Enter the Tuya Access ID and Access Secret.
+3. Select exactly the data center displayed by your Tuya IoT project.
+4. Enter the device ID of the Bluetooth Cabinet Lock.
+5. Keep the refresh interval at 300 seconds for the first test and save.
+6. Click **Test Tuya connection**. It should report how many status codes the device returned.
+7. Open Discovery and add the lock.
 
-The **Prefer the local connection** toggle drives the demo plug: it reports
-the channel it actually uses as a badge (local or cloud), with an orange dot
-when it runs degraded (local refused, cloud fallback).
+The integration queries `GET /v1.0/iot-03/devices/{device_id}/status`. The codes it currently maps are `residual_electricity`, `automatic_lock`, and `alarm_lock`. Other codes are intentionally ignored.
 
-## Actions
+## Supported features
 
-- **Test the weather provider** — performs a live request to Open-Meteo and
-  shows the current temperature and humidity under the button.
-- **Identify a device** — pick one of your devices in the list and it will
-  signal itself (the demo light "blinks" in the logs).
+- Battery level, if `residual_electricity` is returned as a number from 0 to 100.
+- Automatic-lock setting, if `automatic_lock` is returned as a boolean or 0/1.
+- Low-battery indicator, if `alarm_lock` is returned as an enum string.
 
-## Scenes
+## Important safety limitation
 
-The integration adds its own cards to the scene editor (Gladys 5.1 or
-later), under the **Integrations** category:
-
-- **Motion detected** (trigger) — starts the scene when a demo motion sensor
-  sees something move. Optionally pick the sensor and what moved (person,
-  animal); left empty, any detection matches. The following actions can
-  read what moved with `{{triggerEvent.data.target}}`.
-- **Identify a device** (action) — makes the chosen device signal itself.
-  It returns whether the device could signal itself, so the following
-  actions can depend on it.
-
-## Dashboard
-
-Add the **Demo status** widget to a dashboard: it shows the live
-temperature of the weather station and the power of the office plug, the
-connection the plug currently uses (orange when degraded) and the observed
-location. Its **Identify the light** button makes the demo light signal
-itself.
+This version cannot lock or unlock the door, add or delete credentials, or change settings. The diagnostic report does not define the command payload for the BLE unlocking codes. Do not send guessed values to a physical lock.
 
 ## Troubleshooting
 
-The integration logs everything it does: check the integration logs from the
-Gladys UI (or `docker logs` on the host) with `LOG_LEVEL=debug` for the full
-detail.
+- `1010` / permission errors: verify that IoT Core and the device-status API are authorized for the project.
+- Token or signature error: verify Access ID, Access Secret, system time on the Gladys host, and the selected data center.
+- Device not found: check the device ID, not the product ID `gumrixyt`.
+- No supported status codes: review the device's reported status codes in Tuya IoT; this integration does not infer a lock state from `unlock_ble` or `unlock_phone_remote`.
+- Check the integration logs in Gladys. Credentials are not intentionally written to logs.

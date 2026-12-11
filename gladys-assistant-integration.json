@@ -1,81 +1,112 @@
 {
   "manifest_version": 1,
   "type": "device",
-  "name": "Demo Devices Template",
+  "name": "Zakro Tuya Bluetooth Lock",
   "description": {
-    "en": "Starter template showing sensors, a switch, a dimmable light and a smart plug.",
-    "fr": "Template de démarrage : capteurs, interrupteur, lampe variable et prise connectée."
+    "en": "Read-only monitoring for Tuya Bluetooth cabinet locks connected through a Tuya gateway.",
+    "fr": "Surveillance en lecture seule des serrures Bluetooth Tuya reliées à une passerelle Tuya."
   },
   "version": "1.0.0",
-  "docker_image": "ghcr.io/gladysassistant/integration-template-js:1.0.0",
+  "docker_image": "ghcr.io/zakrogaming/zakro-gladys-tuya-lock:1.0.0",
   "gladys_version": ">=5.1.0",
-  "cover_image": "https://raw.githubusercontent.com/GladysAssistant/integration-template-js/master/cover.png",
-  "categories": ["lighting", "security", "environment"],
-  "transports": ["local", "cloud"],
+  "cover_image": "https://raw.githubusercontent.com/ZakroGaming/zakro-gladys-tuya-lock/main/cover.png",
+  "categories": ["security"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": { "en": "Connect Tuya IoT", "fr": "Connecter Tuya IoT" },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Create a Smart Home project on Tuya IoT Platform, link your Smart Life account, enable IoT Core, and copy the project Access ID and Access Secret. This first version only reads status; it cannot unlock or lock the door.",
+        "fr": "Créez un projet Smart Home sur Tuya IoT, associez votre compte Smart Life, activez IoT Core et copiez Access ID et Access Secret. Cette version ne lit que l'état et ne verrouille ni ne déverrouille la porte."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://iot.tuya.com/",
+          "label": { "en": "Tuya IoT Platform", "fr": "Plateforme Tuya IoT" }
+        },
+        {
+          "url": "https://developer.tuya.com/en/docs/cloud/1ef1a3044b?id=Kconf2usgnfwo",
+          "label": { "en": "Device status API", "fr": "API d'état de l'appareil" }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "key": "client_id",
+      "type": "string",
+      "label": { "en": "Tuya Access ID / Client ID", "fr": "Tuya Access ID / Client ID" },
+      "placeholder": { "en": "Paste the Access ID", "fr": "Collez l'Access ID" },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "client_secret",
+      "type": "secret",
+      "label": {
+        "en": "Tuya Access Secret / Client Secret",
+        "fr": "Tuya Access Secret / Client Secret"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "placeholder": { "en": "Paste the Access Secret", "fr": "Collez l'Access Secret" },
+      "required": true
     },
     {
-      "key": "unit",
+      "key": "api_url",
       "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
-      "required": false,
-      "default": "celsius",
+      "label": { "en": "Tuya data center", "fr": "Centre de données Tuya" },
+      "description": {
+        "en": "Choose the same data center shown in your Tuya IoT project.",
+        "fr": "Choisissez le même centre de données que celui indiqué dans votre projet Tuya IoT."
+      },
+      "required": true,
+      "default": "https://openapi.tuyaeu.com",
       "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
+        {
+          "value": "https://openapi.tuyaeu.com",
+          "label": { "en": "Central Europe", "fr": "Europe centrale" }
+        },
+        {
+          "value": "https://openapi-weaz.tuyaeu.com",
+          "label": { "en": "Western Europe", "fr": "Europe occidentale" }
+        },
+        {
+          "value": "https://openapi.tuyaus.com",
+          "label": { "en": "Western America", "fr": "Amérique de l'Ouest" }
+        },
+        {
+          "value": "https://openapi-ueaz.tuyaus.com",
+          "label": { "en": "Eastern America", "fr": "Amérique de l'Est" }
+        },
+        { "value": "https://openapi.tuyacn.com", "label": { "en": "China", "fr": "Chine" } },
+        { "value": "https://openapi.tuyain.com", "label": { "en": "India", "fr": "Inde" } },
+        {
+          "value": "https://openapi-sg.iotbing.com",
+          "label": { "en": "Singapore", "fr": "Singapour" }
+        }
       ]
+    },
+    {
+      "key": "device_id",
+      "type": "string",
+      "label": { "en": "Tuya device ID", "fr": "ID de l'appareil Tuya" },
+      "description": {
+        "en": "The device ID shown on Tuya IoT Platform after linking the Smart Life app account. This is not the product ID gumrixyt.",
+        "fr": "L'ID de l'appareil affiché sur Tuya IoT après avoir associé le compte Smart Life. Ce n'est pas le product ID gumrixyt."
+      },
+      "placeholder": { "en": "Device ID from Tuya IoT", "fr": "ID de l'appareil dans Tuya IoT" },
+      "required": true
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
-      "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+      "label": {
+        "en": "Refresh interval (seconds)",
+        "fr": "Intervalle d'actualisation (secondes)"
       },
-      "required": false,
+      "description": {
+        "en": "How often the lock status is queried. One minute minimum; 300 seconds is recommended to begin.",
+        "fr": "Fréquence de lecture de l'état de la serrure. Minimum une minute ; 300 secondes est recommandé au début."
+      },
+      "required": true,
       "default": 300,
       "min": 60,
       "max": 3600
@@ -83,95 +114,9 @@
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": { "en": "Test Tuya connection", "fr": "Tester la connexion Tuya" },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
-    }
-  ],
-  "scene_triggers": [
-    {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
-      "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
-      },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
-        }
-      ],
-      "variables": [
-        {
-          "key": "target",
-          "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
-        }
-      ]
-    }
-  ],
-  "scene_actions": [
-    {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
-      },
-      "timeout_seconds": 15,
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ],
-      "outputs": [
-        {
-          "key": "signalled",
-          "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
-        }
-      ]
-    }
-  ],
-  "widgets": [
-    {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
-      },
-      "icon": "activity",
-      "action_timeout_seconds": 15
     }
   ]
 }

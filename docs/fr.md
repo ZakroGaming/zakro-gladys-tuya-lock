@@ -1,67 +1,43 @@
-# Template de démonstration
+# Zakro Tuya Bluetooth Lock
 
-Ceci est la documentation utilisateur de l'intégration. Gladys ré-héberge ce
-fichier et affiche un lien **Documentation** permanent vers lui dans l'écran
-de configuration (dans la langue de l'utilisateur, avec l'anglais en repli) —
-c'est au moment de configurer que l'utilisateur en a le plus besoin. Gardez
-les courtes indications d'accueil dans les blocs `section` du `config_schema`
-du manifest ; mettez ici le pas-à-pas détaillé (captures d'écran, dépannage…).
+## Aperçu
 
-## Ce que vous obtenez
+Cette intégration externe Gladys surveille une serrure Bluetooth Cabinet Lock de Tuya reliée à une passerelle Tuya. La première version utilise l'API d'état Tuya Cloud et affiche la batterie, le réglage de verrouillage automatique et l'alerte de batterie faible lorsque le cloud fournit ces codes.
 
-Six appareils de démonstration apparaissent après l'installation : une
-station météo (vraies données Open-Meteo), un interrupteur, une lampe
-variable, une prise connectée avec mesure de puissance, un détecteur de
-mouvement et une caméra.
+## Prérequis
+
+- Gladys Assistant 5.1.0 ou version ultérieure.
+- Un projet Tuya IoT Cloud de type Smart Home.
+- Le compte Smart Life associé au projet et le service IoT Core activé.
+- L'Access ID et l'Access Secret du projet.
+- L'ID de l'appareil indiqué dans Tuya IoT. Le product ID `gumrixyt` n'est pas l'ID de l'appareil.
 
 ## Configuration
 
-1. Ouvrez l'onglet **Configuration** de l'intégration.
-2. Renseignez la **latitude** et la **longitude** que la station météo de
-   démonstration doit observer (Paris par défaut), et choisissez votre unité
-   de température. L'**intervalle de rafraîchissement** règle la fréquence
-   de lecture de la station météo et de la puissance de la prise : toutes
-   les 5 minutes par défaut, toutes les minutes au plus.
-3. Enregistrez : les appareils apparaissent dans l'onglet **Découverte**,
-   prêts à être ajoutés.
+1. Ouvrez l'onglet Configuration de l'intégration.
+2. Saisissez l'Access ID et l'Access Secret Tuya.
+3. Sélectionnez exactement le centre de données indiqué par le projet Tuya IoT.
+4. Saisissez l'ID de l'appareil de la serrure Bluetooth Cabinet Lock.
+5. Conservez un intervalle de 300 secondes pour le premier test, puis enregistrez.
+6. Cliquez sur **Tester la connexion Tuya**. Le résultat indique le nombre de codes d'état reçus.
+7. Ouvrez Découverte et ajoutez la serrure.
 
-Le réglage **Préférer la connexion locale** pilote la prise de
-démonstration : elle affiche en badge le canal réellement utilisé (local ou
-cloud), avec un point orange quand elle fonctionne en mode dégradé (local
-refusé, bascule cloud).
+L'intégration utilise `GET /v1.0/iot-03/devices/{device_id}/status`. Les codes pris en charge sont `residual_electricity`, `automatic_lock` et `alarm_lock`. Les autres codes sont ignorés.
 
-## Actions
+## Fonctions prises en charge
 
-- **Tester le fournisseur météo** — effectue une requête en direct vers
-  Open-Meteo et affiche la température et l'humidité actuelles sous le
-  bouton.
-- **Identifier un appareil** — choisissez un de vos appareils dans la liste
-  et il se signale (la lampe de démonstration « clignote » dans les logs).
+- Niveau de batterie si `residual_electricity` renvoie un nombre de 0 à 100.
+- Réglage de verrouillage automatique si `automatic_lock` renvoie un booléen ou 0/1.
+- Indicateur de batterie faible si `alarm_lock` renvoie une valeur enum textuelle.
 
-## Scènes
+## Limitation de sécurité importante
 
-L'intégration ajoute ses propres cartes à l'éditeur de scènes (Gladys 5.1
-ou plus récent), dans la catégorie **Intégrations** :
-
-- **Mouvement détecté** (déclencheur) — lance la scène quand un détecteur
-  de démonstration voit bouger quelque chose. Choisissez éventuellement le
-  détecteur et ce qui a bougé (personne, animal) ; laissés vides, toute
-  détection correspond. Les actions suivantes peuvent lire ce qui a bougé
-  avec `{{triggerEvent.data.target}}`.
-- **Identifier un appareil** (action) — fait se signaler l'appareil choisi.
-  Elle indique si l'appareil a pu se signaler, pour que les actions
-  suivantes puissent en dépendre.
-
-## Tableau de bord
-
-Ajoutez le widget **État de la démo** à un tableau de bord : il affiche en
-direct la température de la station météo et la puissance de la prise du
-bureau, la connexion utilisée par la prise (en orange si dégradée) et la
-position observée. Son bouton **Identifier la lampe** fait se signaler la
-lampe de démonstration.
+Cette version ne verrouille ni ne déverrouille la porte, n'ajoute ni ne supprime de codes d'accès et ne modifie aucun réglage. Le diagnostic ne définit pas la charge utile de commande associée aux codes BLE. N'envoyez pas de valeurs devinées à une serrure réelle.
 
 ## Dépannage
 
-L'intégration journalise tout ce qu'elle fait : consultez les logs de
-l'intégration depuis l'interface Gladys (ou `docker logs` sur l'hôte) avec
-`LOG_LEVEL=debug` pour le détail complet.
+- Erreur de permission : vérifiez que IoT Core et l'API de statut sont autorisés pour le projet.
+- Erreur de jeton ou de signature : vérifiez les identifiants, l'heure système de l'hôte Gladys et le centre de données choisi.
+- Appareil introuvable : vérifiez l'ID de l'appareil, et non le product ID `gumrixyt`.
+- Aucun code pris en charge : examinez les codes d'état dans Tuya IoT ; l'intégration ne déduit pas l'état de la serrure à partir de `unlock_ble` ou `unlock_phone_remote`.
+- Consultez les journaux de l'intégration dans Gladys. Les identifiants ne sont pas volontairement écrits dans les journaux.

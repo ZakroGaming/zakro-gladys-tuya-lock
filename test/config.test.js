@@ -1,33 +1,45 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeConfig, DEFAULT_CONFIG } from '../src/config.js';
+import { normalizeConfig, hasTuyaCredentials, ALLOWED_API_URLS } from '../src/config.js';
 
-test('normalizeConfig returns the defaults when called with no argument', () => {
-  assert.deepEqual(normalizeConfig(), DEFAULT_CONFIG);
+test('configuration defaults to central Europe and five-minute polling', () => {
+  const config = normalizeConfig();
+  assert.equal(config.api_url, 'https://openapi.tuyaeu.com');
+  assert.equal(config.poll_frequency, 300);
+  assert.equal(config.client_id, '');
+  assert.equal(config.device_id, '');
+  assert.equal(hasTuyaCredentials(config), false);
 });
 
-test('normalizeConfig keeps user values over the defaults', () => {
-  const config = normalizeConfig({ latitude: 45.5, longitude: -73.6, unit: 'fahrenheit' });
-  assert.equal(config.latitude, 45.5);
-  assert.equal(config.longitude, -73.6);
-  assert.equal(config.unit, 'fahrenheit');
+test('configuration normalizes refresh interval and trims identifiers', () => {
+  const config = normalizeConfig({
+    client_id: ' access-id ',
+    device_id: ' device-id ',
+    poll_frequency: '1',
+  });
+  assert.equal(config.client_id, 'access-id');
+  assert.equal(config.device_id, 'device-id');
+  assert.equal(config.poll_frequency, 60);
 });
 
-test('normalizeConfig coerces numeric strings coming from a form', () => {
-  const config = normalizeConfig({ latitude: '48.8', longitude: '2.3', poll_frequency: '600' });
-  assert.equal(config.latitude, 48.8);
-  assert.equal(config.longitude, 2.3);
-  assert.equal(config.poll_frequency, 600);
-  assert.equal(typeof config.poll_frequency, 'number');
+test('unknown API hosts are rejected to prevent arbitrary outbound requests', () => {
+  assert.equal(
+    normalizeConfig({ api_url: 'https://example.com' }).api_url,
+    'https://openapi.tuyaeu.com',
+  );
+  assert.equal(ALLOWED_API_URLS.has('https://openapi.tuyaeu.com'), true);
 });
 
-test('normalizeConfig falls back to the default for a missing numeric field', () => {
-  const config = normalizeConfig({ unit: 'celsius' });
-  assert.equal(config.poll_frequency, DEFAULT_CONFIG.poll_frequency);
-});
-
-test('GLADYS_PREFER_LOCAL defaults to true and only an explicit false disables it', () => {
-  assert.equal(normalizeConfig().GLADYS_PREFER_LOCAL, true);
-  assert.equal(normalizeConfig({ GLADYS_PREFER_LOCAL: true }).GLADYS_PREFER_LOCAL, true);
-  assert.equal(normalizeConfig({ GLADYS_PREFER_LOCAL: false }).GLADYS_PREFER_LOCAL, false);
+test('complete credentials enable the Tuya client', () => {
+  assert.equal(
+    hasTuyaCredentials(
+      normalizeConfig({
+        client_id: 'id',
+        client_secret: 'secret',
+        api_url: 'https://openapi.tuyaeu.com',
+        device_id: 'id123',
+      }),
+    ),
+    true,
+  );
 });
