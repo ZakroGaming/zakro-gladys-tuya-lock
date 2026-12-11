@@ -891,14 +891,12 @@ export const WIDGETS = {
           {
             type: 'card-list',
             display: 'grid',
-            items: devices
-              .slice(0, 12)
-              .map((device) => ({
-                ...deviceCard(device, {
-                  description: 'Captura JPEG actualizada al abrir esta tarjeta.',
-                }),
-                image: createTuyaCameraWidgetImageKey(device.id),
-              })),
+            items: devices.slice(0, 12).map((device) => ({
+              ...deviceCard(device, {
+                description: 'Captura JPEG actualizada al abrir esta tarjeta.',
+              }),
+              image: createTuyaCameraWidgetImageKey(device.id),
+            })),
           },
         ],
       };
