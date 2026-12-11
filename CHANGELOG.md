@@ -21,3 +21,10 @@ All notable changes to this project will be documented here.
 - Generic writes are restricted to function codes returned by the device specification.
 - Device list responses are sanitized before caching; Tuya local keys are not logged or persisted by the discovery layer.
 - Camera streaming, IR/RF learned-key control, and immediate Zigbee button events are not claimed as supported in this version.
+
+### Added in dashboard card suite (unreleased)
+
+- Separate native dashboard widgets for lights, plugs, ceiling fans, air quality, security sensors, cameras, IR/RF hubs, general sensors and buttons.
+- Validated writable-control selection for switches, brightness and fan speed.
+- HLS stream-link request support where Tuya IoT Video Live Stream is available.
+- IR command discovery and validation against keys returned by the Tuya API.

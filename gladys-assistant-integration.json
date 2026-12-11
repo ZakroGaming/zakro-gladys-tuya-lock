@@ -16,7 +16,10 @@
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Connect Tuya IoT", "fr": "Connecter Tuya IoT" },
+      "label": {
+        "en": "Connect Tuya IoT",
+        "fr": "Connecter Tuya IoT"
+      },
       "description": {
         "en": "Link Smart Life in Tuya IoT. This integration reads device specifications and statuses; unsupported device-specific services need extra work.",
         "fr": "Associez Smart Life dans Tuya IoT. L'intégration lit les états et spécifications ; certains services nécessitent un travail supplémentaire."
@@ -24,19 +27,31 @@
       "links": [
         {
           "url": "https://iot.tuya.com/",
-          "label": { "en": "Tuya IoT Platform", "fr": "Plateforme Tuya IoT" }
+          "label": {
+            "en": "Tuya IoT Platform",
+            "fr": "Plateforme Tuya IoT"
+          }
         },
         {
           "url": "https://developer.tuya.com/en/docs/cloud/ad2823ae46?id=Kconjtzq1vk1q",
-          "label": { "en": "Get user's device list", "fr": "Liste des appareils de l'utilisateur" }
+          "label": {
+            "en": "Get user's device list",
+            "fr": "Liste des appareils de l'utilisateur"
+          }
         }
       ]
     },
     {
       "key": "client_id",
       "type": "string",
-      "label": { "en": "Tuya Access ID / Client ID", "fr": "Tuya Access ID / Client ID" },
-      "placeholder": { "en": "Paste the Access ID", "fr": "Collez l'Access ID" },
+      "label": {
+        "en": "Tuya Access ID / Client ID",
+        "fr": "Tuya Access ID / Client ID"
+      },
+      "placeholder": {
+        "en": "Paste the Access ID",
+        "fr": "Collez l'Access ID"
+      },
       "required": true
     },
     {
@@ -46,13 +61,19 @@
         "en": "Tuya Access Secret / Client Secret",
         "fr": "Tuya Access Secret / Client Secret"
       },
-      "placeholder": { "en": "Paste the Access Secret", "fr": "Collez l'Access Secret" },
+      "placeholder": {
+        "en": "Paste the Access Secret",
+        "fr": "Collez l'Access Secret"
+      },
       "required": true
     },
     {
       "key": "api_url",
       "type": "select",
-      "label": { "en": "Tuya data center", "fr": "Centre de données Tuya" },
+      "label": {
+        "en": "Tuya data center",
+        "fr": "Centre de données Tuya"
+      },
       "description": {
         "en": "Select the same data center shown in the Tuya IoT project.",
         "fr": "Sélectionnez le même centre de données que dans le projet Tuya IoT."
@@ -62,48 +83,87 @@
       "options": [
         {
           "value": "https://openapi.tuyaeu.com",
-          "label": { "en": "Central Europe", "fr": "Europe centrale" }
+          "label": {
+            "en": "Central Europe",
+            "fr": "Europe centrale"
+          }
         },
         {
           "value": "https://openapi-weaz.tuyaeu.com",
-          "label": { "en": "Western Europe", "fr": "Europe occidentale" }
+          "label": {
+            "en": "Western Europe",
+            "fr": "Europe occidentale"
+          }
         },
         {
           "value": "https://openapi.tuyaus.com",
-          "label": { "en": "Western America", "fr": "Amérique de l'Ouest" }
+          "label": {
+            "en": "Western America",
+            "fr": "Amérique de l'Ouest"
+          }
         },
         {
           "value": "https://openapi-ueaz.tuyaus.com",
-          "label": { "en": "Eastern America", "fr": "Amérique de l'Est" }
+          "label": {
+            "en": "Eastern America",
+            "fr": "Amérique de l'Est"
+          }
         },
-        { "value": "https://openapi.tuyacn.com", "label": { "en": "China", "fr": "Chine" } },
-        { "value": "https://openapi.tuyain.com", "label": { "en": "India", "fr": "Inde" } },
+        {
+          "value": "https://openapi.tuyacn.com",
+          "label": {
+            "en": "China",
+            "fr": "Chine"
+          }
+        },
+        {
+          "value": "https://openapi.tuyain.com",
+          "label": {
+            "en": "India",
+            "fr": "Inde"
+          }
+        },
         {
           "value": "https://openapi-sg.iotbing.com",
-          "label": { "en": "Singapore", "fr": "Singapour" }
+          "label": {
+            "en": "Singapore",
+            "fr": "Singapour"
+          }
         }
       ]
     },
     {
       "key": "device_id",
       "type": "string",
-      "label": { "en": "Lock device ID", "fr": "ID de la serrure" },
+      "label": {
+        "en": "Lock device ID",
+        "fr": "ID de la serrure"
+      },
       "description": {
         "en": "The Tuya device ID of the Bluetooth lock used by the lock card. Not the product ID gumrixyt.",
         "fr": "L'ID Tuya de la serrure Bluetooth utilisée par la carte. Ce n'est pas le product ID gumrixyt."
       },
-      "placeholder": { "en": "Lock device ID", "fr": "ID de la serrure" },
+      "placeholder": {
+        "en": "Lock device ID",
+        "fr": "ID de la serrure"
+      },
       "required": true
     },
     {
       "key": "user_id",
       "type": "string",
-      "label": { "en": "Smart Life / Tuya user UID", "fr": "UID utilisateur Smart Life / Tuya" },
+      "label": {
+        "en": "Smart Life / Tuya user UID",
+        "fr": "UID utilisateur Smart Life / Tuya"
+      },
       "description": {
         "en": "Optional. Add the linked Smart Life user UID to discover other devices in that account.",
         "fr": "Facultatif. Ajoutez l'UID Smart Life associé pour découvrir les autres appareils du compte."
       },
-      "placeholder": { "en": "UID from the linked app account", "fr": "UID du compte associé" },
+      "placeholder": {
+        "en": "UID from the linked app account",
+        "fr": "UID du compte associé"
+      },
       "required": false,
       "default": ""
     },
@@ -118,7 +178,10 @@
         "en": "Optional JSON by device ID for renaming or classifying a Tuya device as light, plug, fan, sensor, etc.",
         "fr": "JSON facultatif par ID pour renommer ou classer un appareil Tuya : lumière, prise, ventilateur, capteur, etc."
       },
-      "placeholder": { "en": "{}", "fr": "{}" },
+      "placeholder": {
+        "en": "{}",
+        "fr": "{}"
+      },
       "required": false,
       "default": "{}"
     },
@@ -142,13 +205,20 @@
   "actions": [
     {
       "key": "test_connection",
-      "label": { "en": "Test Tuya connection", "fr": "Tester la connexion Tuya" },
+      "label": {
+        "en": "Test Tuya connection",
+        "fr": "Tester la connexion Tuya"
+      },
       "timeout_seconds": 30
     }
   ],
   "widgets": [
     {
-      "label": { "en": "Cerradura Tuya", "es": "Cerradura Tuya", "fr": "Serrure Tuya" },
+      "label": {
+        "en": "Cerradura Tuya",
+        "es": "Cerradura Tuya",
+        "fr": "Serrure Tuya"
+      },
       "icon": "lock",
       "key": "tuya_lock_card",
       "description": {
@@ -159,7 +229,11 @@
       "action_timeout_seconds": 30
     },
     {
-      "label": { "en": "Tuya devices", "es": "Dispositivos Tuya", "fr": "Appareils Tuya" },
+      "label": {
+        "en": "Tuya devices",
+        "es": "Dispositivos Tuya",
+        "fr": "Appareils Tuya"
+      },
       "icon": "layout-grid",
       "key": "tuya_devices_overview",
       "description": {
@@ -167,6 +241,141 @@
         "es": "Resumen de dispositivos Tuya detectados y funciones disponibles.",
         "fr": "Aperçu des appareils Tuya détectés et des fonctions disponibles."
       }
+    },
+    {
+      "key": "tuya_lighting",
+      "label": {
+        "en": "Tuya Lights",
+        "es": "Luces Tuya",
+        "fr": "Lumières Tuya"
+      },
+      "description": {
+        "en": "Light cards with on/off and brightness controls when supported.",
+        "es": "Tarjetas de luz con encendido y brillo si el modelo lo admite.",
+        "fr": "Cartes lumière avec marche et luminosité si prises en charge."
+      },
+      "icon": "lightbulb",
+      "action_timeout_seconds": 15
+    },
+    {
+      "key": "tuya_plugs",
+      "label": {
+        "en": "Tuya Plugs",
+        "es": "Enchufes Tuya",
+        "fr": "Prises Tuya"
+      },
+      "description": {
+        "en": "Smart plug cards with supported on/off controls.",
+        "es": "Tarjetas de enchufes con control de encendido y apagado.",
+        "fr": "Cartes de prises avec commande marche/arrêt."
+      },
+      "icon": "plug-zap",
+      "action_timeout_seconds": 15
+    },
+    {
+      "key": "tuya_fans",
+      "label": {
+        "en": "Tuya Fans",
+        "es": "Ventiladores Tuya",
+        "fr": "Ventilateurs Tuya"
+      },
+      "description": {
+        "en": "Ceiling fan cards with supported power and speed controls.",
+        "es": "Tarjetas de ventilador con encendido y velocidad compatibles.",
+        "fr": "Cartes ventilateur avec marche et vitesse compatibles."
+      },
+      "icon": "fan",
+      "action_timeout_seconds": 15
+    },
+    {
+      "key": "tuya_air_quality",
+      "label": {
+        "en": "Air Quality",
+        "es": "Calidad del aire",
+        "fr": "Qualité de l’air"
+      },
+      "description": {
+        "en": "CO2, PM2.5, VOC and AQI readings when exposed by Tuya.",
+        "es": "Lecturas de CO₂, PM2.5, VOC y AQI si Tuya las expone.",
+        "fr": "Mesures CO₂, PM2.5, VOC et AQI si Tuya les expose."
+      },
+      "icon": "wind",
+      "action_timeout_seconds": 15
+    },
+    {
+      "key": "tuya_security",
+      "label": {
+        "en": "Tuya Security",
+        "es": "Seguridad Tuya",
+        "fr": "Sécurité Tuya"
+      },
+      "description": {
+        "en": "Smoke, leak, motion, contact and alarm sensor cards.",
+        "es": "Tarjetas de humo, fugas, movimiento, contactos y alarma.",
+        "fr": "Cartes fumée, fuite, mouvement, contact et alarme."
+      },
+      "icon": "shield-alert",
+      "action_timeout_seconds": 15
+    },
+    {
+      "key": "tuya_cameras",
+      "label": {
+        "en": "Tuya Cameras",
+        "es": "Cámaras Tuya",
+        "fr": "Caméras Tuya"
+      },
+      "description": {
+        "en": "Camera cards with HLS stream links when video access is enabled.",
+        "es": "Tarjetas de cámara con enlace HLS si hay permisos de vídeo.",
+        "fr": "Cartes caméra avec lien HLS si l’accès vidéo est autorisé."
+      },
+      "icon": "video",
+      "action_timeout_seconds": 15
+    },
+    {
+      "key": "tuya_ir_rf",
+      "label": {
+        "en": "IR/RF Remotes",
+        "es": "Mandos IR/RF",
+        "fr": "Télécommandes IR/RF"
+      },
+      "description": {
+        "en": "Cards for Tuya IR hubs and supported remote key commands.",
+        "es": "Tarjetas de hubs IR Tuya y botones compatibles del mando.",
+        "fr": "Cartes de hubs IR Tuya et touches compatibles."
+      },
+      "icon": "radio",
+      "action_timeout_seconds": 30
+    },
+    {
+      "key": "tuya_sensors",
+      "label": {
+        "en": "Tuya Sensors",
+        "es": "Sensores Tuya",
+        "fr": "Capteurs Tuya"
+      },
+      "description": {
+        "en": "Temperature, humidity and other reported sensor readings.",
+        "es": "Lecturas de temperatura, humedad y otros sensores disponibles.",
+        "fr": "Mesures de température, humidité et autres capteurs disponibles."
+      },
+      "icon": "activity",
+      "action_timeout_seconds": 15
+    },
+    {
+      "key": "tuya_buttons",
+      "label": {
+        "en": "Tuya Buttons",
+        "es": "Pulsadores Tuya",
+        "fr": "Boutons Tuya"
+      },
+      "description": {
+        "en": "Detected button and Zigbee trigger devices.",
+        "es": "Pulsadores y dispositivos de disparo detectados.",
+        "fr": "Boutons et déclencheurs détectés."
+      },
+      "icon": "circle-dot",
+      "action_timeout_seconds": 15
     }
   ]
 }

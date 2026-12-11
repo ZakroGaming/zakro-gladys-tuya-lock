@@ -53,3 +53,11 @@ Replace the example IDs with real device IDs from Tuya IoT. Do not leave the exa
 ## Troubleshooting
 
 If other devices are missing, confirm the UID belongs to the Smart Life account linked to the Tuya IoT project, confirm the data center, and check permissions for device listing, specifications, status and commands. Save the configuration, run Discovery, and inspect integration logs if a request fails.
+
+## Dashboard cards
+
+Separate widgets are provided for the lock, overview, lights, plugs, fans, air quality, security sensors, cameras, IR/RF hubs, general sensors and buttons. Add the ones you need from the Gladys dashboard.
+
+Controls appear only for writable functions declared by Tuya. Use `device_overrides_json` with real device IDs to classify a plug as a light or map separate ceiling-fan light and motor channels.
+
+Camera cards request an HLS stream URL only when the Tuya IoT Video Live Stream service is permitted and the camera supports it. The standard Gladys widget schema cannot embed a video player, so the link opens in a compatible browser/player. IR keys are validated against the Tuya API; RF control depends on the hub exposing a compatible API. Short Zigbee button events may need an event subscription.

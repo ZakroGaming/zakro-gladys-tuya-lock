@@ -53,3 +53,11 @@ Tipos permitidos: `auto`, `light`, `plug`, `switch`, `fan`, `smoke`, `alarm`, `a
 ## Diagnóstico
 
 Si no aparecen otros dispositivos, verifica que el UID corresponde a la cuenta Smart Life vinculada a ese proyecto Tuya IoT, que la región coincide y que el proyecto tiene permisos para listar dispositivos, consultar especificaciones, leer estados y enviar comandos. Ejecuta Descubrir después de guardar los cambios y consulta los registros de la integración si la llamada falla.
+
+## Tarjetas de dashboard
+
+La integración incluye widgets separados para cerradura, resumen, luces, enchufes, ventiladores, calidad del aire, seguridad, cámaras, mandos IR/RF, sensores y pulsadores. Añade los que necesites desde el Dashboard de Gladys.
+
+Los controles solo aparecen cuando la especificación Tuya declara una función de escritura. Puedes clasificar un enchufe como luz o asignar los canales de luz y ventilador mediante `device_overrides_json` usando los IDs reales de los dispositivos. Las lecturas de aire, humo, fugas y contactos dependen de los códigos que cada modelo reporte.
+
+Las cámaras obtienen un enlace de directo HLS si el servicio IoT Video Live Stream está habilitado para la cuenta y la cámara lo admite. El widget estándar de Gladys no puede incrustar un reproductor de vídeo; el enlace se abre en un navegador o reproductor compatible. Los mandos IR usan las teclas que entrega la API de Tuya; los mandos RF solo funcionarán si el hub expone una API compatible. Los pulsadores Zigbee pueden requerir una suscripción de eventos para no perder pulsaciones breves.

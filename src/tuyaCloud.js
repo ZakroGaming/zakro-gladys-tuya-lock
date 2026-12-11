@@ -252,6 +252,134 @@ export async function unlockTuyaLock(config) {
   return true;
 }
 
+/** Obtain a temporary HLS URL from Tuya IoT Video Live Stream.
+ * Availability depends on the camera model and the Video Live Stream service permissions.
+ */
+export async function getCameraLiveStreamUrl(config, deviceId) {
+  assertCloudConfig(config);
+  if (!config.user_id) throw new Error('Configura el UID de Smart Life para solicitar el directo.');
+  if (!deviceId) throw new Error('Se requiere el ID de la cámara.');
+  const accessToken = await getAccessToken(config);
+  const result = await callTuya(
+    config,
+    'POST',
+    `/v1.0/users/${encodeURIComponent(config.user_id)}/devices/${encodeURIComponent(deviceId)}/stream/actions/allocate`,
+    JSON.stringify({ type: 'hls' }),
+    accessToken,
+  );
+  const value = typeof result?.url === 'string' ? result.url : '';
+  let parsed;
+  try {
+    parsed = new URL(value);
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    throw new Error('Tuya no devolvió una URL HTTPS válida para el directo.');
+  }
+  return value;
+}
+
+function normalizeTuyaList(result, keys) {
+  if (Array.isArray(result)) return result;
+  if (result && typeof result === 'object') {
+    for (const key of keys) if (Array.isArray(result[key])) return result[key];
+  }
+  return [];
+}
+
+/** List configured IR remotes exposed by a Tuya universal infrared hub. */
+export async function getInfraredRemotes(config, infraredId) {
+  assertCloudConfig(config);
+  if (!infraredId) throw new Error('Se requiere el ID del hub infrarrojo.');
+  const accessToken = await getAccessToken(config);
+  const result = await callTuya(
+    config,
+    'GET',
+    `/v2.0/infrareds/${encodeURIComponent(infraredId)}/remotes`,
+    '',
+    accessToken,
+  );
+  return normalizeTuyaList(result, ['remotes', 'list'])
+    .map((remote) => ({
+      remote_id: String(remote.remote_id ?? remote.id ?? ''),
+      category_id: Number(remote.category_id),
+      remote_name: String(
+        remote.remote_name ?? remote.name ?? remote.brand_name ?? 'Mando IR',
+      ).slice(0, 60),
+      brand_name: String(remote.brand_name ?? ''),
+      brand_id: remote.brand_id === undefined ? undefined : String(remote.brand_id),
+      remote_index: remote.remote_index === undefined ? undefined : Number(remote.remote_index),
+    }))
+    .filter((remote) => remote.remote_id && Number.isFinite(remote.category_id));
+}
+
+/** List the real keys/commands supported by one configured IR remote. */
+export async function getInfraredRemoteKeys(config, infraredId, remoteId) {
+  assertCloudConfig(config);
+  if (!infraredId || !remoteId) throw new Error('Se requiere el hub IR y el mando.');
+  const accessToken = await getAccessToken(config);
+  const result = await callTuya(
+    config,
+    'GET',
+    `/v2.0/infrareds/${encodeURIComponent(infraredId)}/remotes/${encodeURIComponent(remoteId)}/keys`,
+    '',
+    accessToken,
+  );
+  return normalizeTuyaList(result, ['key_list', 'keys', 'list'])
+    .map((entry) => ({
+      key_id:
+        entry.key_id === undefined && entry.id === undefined
+          ? ''
+          : String(entry.key_id ?? entry.id),
+      key: String(entry.key ?? entry.name ?? ''),
+      key_name: String(entry.key_name ?? entry.name ?? entry.key ?? 'Botón IR').slice(0, 40),
+    }))
+    .filter((entry) => entry.key_id !== '' || entry.key !== '');
+}
+
+/** Send only a key that Tuya itself lists for the selected remote. */
+export async function sendInfraredKey(config, { infraredId, remoteId, categoryId, keyId, key }) {
+  assertCloudConfig(config);
+  if (
+    !infraredId ||
+    !remoteId ||
+    !Number.isFinite(Number(categoryId)) ||
+    (keyId === undefined && !key)
+  ) {
+    throw new Error('El comando IR está incompleto.');
+  }
+  const remotes = await getInfraredRemotes(config, infraredId);
+  const remote = remotes.find((item) => item.remote_id === String(remoteId));
+  if (!remote || remote.category_id !== Number(categoryId)) {
+    throw new Error('El mando IR seleccionado ya no coincide con la lista de Tuya.');
+  }
+  const keys = await getInfraredRemoteKeys(config, infraredId, remoteId);
+  const selected = keys.find((item) => {
+    const idMatches =
+      keyId === undefined || keyId === null || String(item.key_id) === String(keyId);
+    const keyMatches = !key || item.key === String(key);
+    return idMatches && keyMatches;
+  });
+  if (!selected) throw new Error('El botón no existe en la lista de comandos devuelta por Tuya.');
+
+  const accessToken = await getAccessToken(config);
+  const body = JSON.stringify({
+    category_id: remote.category_id,
+    ...(selected.key_id !== '' ? { key_id: Number(selected.key_id) } : {}),
+    ...(selected.key ? { key: selected.key } : {}),
+  });
+  const result = await callTuya(
+    config,
+    'POST',
+    `/v2.0/infrareds/${encodeURIComponent(infraredId)}/remotes/${encodeURIComponent(remoteId)}/raw/command`,
+    body,
+    accessToken,
+  );
+  if (result !== true) throw new Error('Tuya no confirmó el envío del comando infrarrojo.');
+  return true;
+}
+
 export function clearTokenCache() {
   tokenCache.clear();
 }

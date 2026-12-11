@@ -42,3 +42,11 @@ Types autorisés : `auto`, `light`, `plug`, `switch`, `fan`, `smoke`, `alarm`, `
 - Les boutons Zigbee sont des événements ; l'interrogation périodique ne garantit pas des événements instantanés.
 - Les détecteurs de fumée, alarmes et fuites affichent seulement les états réellement fournis par Tuya. N'utilisez pas cette intégration comme unique système de sécurité.
 - Le verrouillage à distance de la serrure Bluetooth n'est pas implémenté.
+
+## Cartes du tableau de bord
+
+Des widgets distincts couvrent la serrure, le résumé, les lumières, les prises, les ventilateurs, la qualité de l'air, les capteurs de sécurité, les caméras, les hubs IR/RF, les capteurs généraux et les boutons. Ajoutez ceux dont vous avez besoin dans le tableau de bord Gladys.
+
+Les commandes n'apparaissent que pour les fonctions modifiables déclarées par Tuya. `device_overrides_json` permet de classer une prise comme lumière ou de séparer la lumière et le moteur d'un ventilateur de plafond.
+
+Les cartes caméra demandent une URL HLS si le service Tuya IoT Video Live Stream est autorisé et pris en charge par la caméra. Le format standard des widgets Gladys ne peut pas intégrer un lecteur vidéo : le lien s'ouvre dans un lecteur/navigateur compatible. Les commandes IR sont vérifiées auprès de l'API Tuya ; le RF dépend des capacités du hub. Les événements courts des boutons Zigbee peuvent nécessiter un abonnement aux événements.

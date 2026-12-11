@@ -57,3 +57,18 @@ test('water leak and smoke alerts map true/alarm values to a binary state', () =
     1,
   );
 });
+
+test('IR/RF and camera types can be selected with explicit device overrides', () => {
+  assert.equal(
+    mapTuyaDeviceKindForTest(
+      { id: 'ir1', name: 'Hub universal' },
+      { category: '' },
+      { type: 'ir_rf' },
+    ),
+    'ir_rf',
+  );
+  assert.equal(
+    mapTuyaDeviceKindForTest({ id: 'cam1', name: 'Camera' }, { category: '' }, { type: 'camera' }),
+    'camera',
+  );
+});

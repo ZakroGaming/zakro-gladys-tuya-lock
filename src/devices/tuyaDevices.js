@@ -183,6 +183,25 @@ function getSensorDefinition(code, statusDefinition, kind) {
     String(statusDefinition?.type || '').toLowerCase(),
   );
 
+  if (/battery_low|low_battery|low_power|battery_alarm/.test(normalized)) {
+    return {
+      name: 'Aviso de batería baja',
+      category: C.BATTERY_LOW,
+      type: T.BATTERY_LOW.BINARY,
+      min: 0,
+      max: 1,
+      transform: (raw) => {
+        if (raw === true || raw === 1 || raw === '1') return 1;
+        if (raw === false || raw === 0 || raw === '0') return 0;
+        if (typeof raw === 'string') {
+          const value = raw.trim().toLowerCase();
+          if (/(low|weak|alarm|replace|critical)/.test(value)) return 1;
+          if (/(normal|ok|good|full|clear|none)/.test(value)) return 0;
+        }
+        return undefined;
+      },
+    };
+  }
   if (/battery|residual_electricity/.test(normalized)) {
     return {
       name: labelForCode(code),
@@ -659,23 +678,168 @@ export async function setTuyaDeviceValue(gladys, device, feature, value, config)
   return true;
 }
 
+function unitLabel(binding) {
+  if (binding.category === C.BATTERY) return '%';
+  if (binding.category === C.TEMPERATURE_SENSOR) return '°C';
+  if (binding.category === C.HUMIDITY_SENSOR) return '%';
+  if (binding.category === C.CO2_SENSOR) return 'ppm';
+  if (binding.category === C.PM25_SENSOR || binding.category === C.PM10_SENSOR) return 'µg/m³';
+  if (binding.category === C.ENERGY_SENSOR && binding.type === T.ENERGY_SENSOR.POWER) return 'W';
+  if (binding.category === C.ENERGY_SENSOR && binding.type === T.ENERGY_SENSOR.VOLTAGE) return 'V';
+  if (binding.category === C.ENERGY_SENSOR && binding.type === T.ENERGY_SENSOR.CURRENT) return 'A';
+  if (binding.category === C.LIGHT && binding.type === T.LIGHT.BRIGHTNESS) return '%';
+  if (binding.category === C.FAN && binding.type === T.FAN.PERCENT) return '%';
+  return '';
+}
+
+function displayReading(binding, value) {
+  if (binding.category === C.BATTERY_LOW) return value ? 'Batería baja' : 'Batería correcta';
+  if (binding.category === C.SMOKE_SENSOR) return value ? 'Alarma detectada' : 'Normal';
+  if (binding.category === C.LEAK_SENSOR) return value ? 'Fuga detectada' : 'Sin fuga';
+  if (binding.category === C.MOTION_SENSOR) return value ? 'Movimiento' : 'Sin movimiento';
+  if (binding.category === C.OPENING_SENSOR) return value ? 'Abierto' : 'Cerrado';
+  if (binding.category === C.SIREN) return value ? 'Alarma activa' : 'Alarma inactiva';
+  if (binding.category === C.LIGHT && binding.type === T.LIGHT.BINARY)
+    return value ? 'Encendida' : 'Apagada';
+  if (binding.category === C.SWITCH && binding.type === T.SWITCH.BINARY)
+    return value ? 'Encendido' : 'Apagado';
+  if (binding.category === C.BATTERY) return `${value}%`;
+  const unit = unitLabel(binding);
+  if (typeof value === 'number') {
+    const digits = Number.isInteger(value) ? 0 : 1;
+    return `${value.toFixed(digits)}${unit ? ` ${unit}` : ''}`;
+  }
+  if (typeof value === 'boolean') return value ? 'Activo' : 'Inactivo';
+  if (value === undefined || value === null || typeof value === 'object') return '';
+  return String(value).slice(0, 40);
+}
+
+function isBinaryBinding(binding) {
+  return (
+    (binding.category === C.LIGHT && binding.type === T.LIGHT.BINARY) ||
+    (binding.category === C.SWITCH && binding.type === T.SWITCH.BINARY) ||
+    (binding.category === C.SIREN && binding.type === T.SIREN.BINARY)
+  );
+}
+
+function isBrightnessBinding(binding) {
+  return binding.category === C.LIGHT && binding.type === T.LIGHT.BRIGHTNESS;
+}
+
+function isFanSpeedBinding(binding) {
+  return (
+    binding.category === C.FAN && (binding.type === T.FAN.PERCENT || binding.type === T.FAN.SPEED)
+  );
+}
+
 export function getTuyaDeviceSummaries() {
   return [...deviceRegistry.values()].map((device) => {
-    const batteryBinding = [...device.bindings.values()].find(
-      (binding) => binding.category === C.BATTERY,
-    );
-    const battery = batteryBinding
-      ? numericValue(device.lastStatus.get(batteryBinding.code), 0)
-      : undefined;
+    const readings = [];
+    const controls = [];
+    let battery;
+    for (const binding of device.bindings.values()) {
+      if (device.lastStatus.has(binding.code)) {
+        const raw = device.lastStatus.get(binding.code);
+        const transformed = typeof binding.transform === 'function' ? binding.transform(raw) : raw;
+        if (
+          transformed !== undefined &&
+          !(typeof transformed === 'number' && !Number.isFinite(transformed))
+        ) {
+          const display = displayReading(binding, transformed);
+          if (display)
+            readings.push({
+              code: binding.code,
+              label: binding.name || labelForCode(binding.code),
+              value: display,
+              numericValue: typeof transformed === 'number' ? transformed : undefined,
+              category: binding.category,
+              type: binding.type,
+            });
+          if (binding.category === C.BATTERY && typeof transformed === 'number')
+            battery = transformed;
+        }
+      }
+      if (binding.writeable) {
+        controls.push({
+          code: binding.code,
+          name: binding.name || labelForCode(binding.code),
+          category: binding.category,
+          type: binding.type,
+          min: binding.min,
+          max: binding.max,
+          isBinary: isBinaryBinding(binding),
+          isBrightness: isBrightnessBinding(binding),
+          isFanSpeed: isFanSpeedBinding(binding),
+        });
+      }
+    }
     return {
       id: device.id,
       name: device.name,
+      productName: device.product_name,
       kind: device.kind,
-      online: device.online,
-      battery: Number.isFinite(battery) ? battery : undefined,
+      category: device.category,
+      online: typeof device.online === 'boolean' ? device.online : undefined,
+      battery,
+      readings: readings.slice(0, 12),
+      controls,
       featureCount: device.features.length,
     };
   });
+}
+
+/**
+ * Run a control selected from a discovered widget target.
+ * Commands are accepted only for a currently discovered, declared writable DP.
+ */
+export async function executeTuyaDeviceCommand(
+  config,
+  { deviceId, code, value, controlType, allowedKinds },
+) {
+  if (typeof deviceId !== 'string' || typeof code !== 'string') {
+    throw new Error('Selecciona un dispositivo y un control válidos.');
+  }
+  const managed = [...deviceRegistry.values()].find((entry) => entry.id === deviceId);
+  if (!managed) throw new Error('El dispositivo ya no aparece en el último descubrimiento Tuya.');
+  if (Array.isArray(allowedKinds) && !allowedKinds.includes(managed.kind)) {
+    throw new Error(
+      'El dispositivo no pertenece a esta tarjeta. Vuelve a descubrir los dispositivos.',
+    );
+  }
+  const binding = [...managed.bindings.values()].find((entry) => entry.code === code);
+  if (!binding || !binding.writeable)
+    throw new Error('Este código no es una función de control válida del dispositivo.');
+
+  let normalized;
+  if (controlType === 'binary') {
+    if (!isBinaryBinding(binding))
+      throw new Error('El control seleccionado no es un interruptor binario.');
+    if (![0, 1, '0', '1', false, true, 'on', 'off'].includes(value)) {
+      throw new Error('El estado debe ser encendido o apagado.');
+    }
+    normalized = value === 1 || value === '1' || value === true || value === 'on' ? 1 : 0;
+  } else if (controlType === 'brightness') {
+    if (!isBrightnessBinding(binding))
+      throw new Error('El control seleccionado no es un regulador de brillo.');
+    normalized = Number(value);
+    if (!Number.isFinite(normalized) || normalized < 0 || normalized > 100) {
+      throw new Error('El brillo debe estar entre 0 y 100 %.');
+    }
+  } else if (controlType === 'fan_speed') {
+    if (!isFanSpeedBinding(binding))
+      throw new Error('El control seleccionado no es una velocidad de ventilador.');
+    normalized = Number(value);
+    if (!Number.isFinite(normalized) || normalized < 0 || normalized > 100) {
+      throw new Error('La velocidad debe estar entre 0 y 100 o dentro del rango del equipo.');
+    }
+  } else {
+    throw new Error('Tipo de control no permitido.');
+  }
+
+  const commandValue =
+    typeof binding.writeTransform === 'function' ? binding.writeTransform(normalized) : normalized;
+  await sendDeviceCommands(config, managed.id, [{ code: binding.code, value: commandValue }]);
+  return true;
 }
 
 export function clearTuyaDeviceRegistry() {

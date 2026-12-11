@@ -111,3 +111,119 @@ test('Tuya signatures are deterministic for the same request values', () => {
   assert.equal(first, second);
   assert.match(first, /^[A-F0-9]{64}$/);
 });
+
+test('HLS live URL requests use UID, camera device ID and HTTPS result', async () => {
+  const { getCameraLiveStreamUrl } = await import('../src/tuyaCloud.js');
+  const originalFetch = globalThis.fetch;
+  clearTokenCache();
+  const urls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    urls.push({ url: String(url), method: options.method, body: options.body });
+    if (String(url).endsWith('/v1.0/token?grant_type=1'))
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: { access_token: 'token', expire_time: 7200 } }),
+      };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        result: { url: 'https://stream.example.test/live.m3u8?signature=temporary' },
+      }),
+    };
+  };
+  try {
+    const config = {
+      client_id: 'client',
+      client_secret: 'secret',
+      api_url: 'https://openapi.tuyaeu.com',
+      device_id: 'lock',
+      user_id: 'uid-123',
+    };
+    const url = await getCameraLiveStreamUrl(config, 'camera-id');
+    assert.equal(url, 'https://stream.example.test/live.m3u8?signature=temporary');
+    assert.ok(
+      urls.some((entry) =>
+        entry.url.includes('/v1.0/users/uid-123/devices/camera-id/stream/actions/allocate'),
+      ),
+    );
+    assert.ok(urls.some((entry) => entry.body === '{"type":"hls"}'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearTokenCache();
+  }
+});
+
+test('IR key command only sends a key returned by Tuya for the selected remote', async () => {
+  const { sendInfraredKey } = await import('../src/tuyaCloud.js');
+  const originalFetch = globalThis.fetch;
+  clearTokenCache();
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const entry = { url: String(url), method: options.method, body: options.body };
+    requests.push(entry);
+    if (entry.url.endsWith('/v1.0/token?grant_type=1'))
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, result: { access_token: 'token', expire_time: 7200 } }),
+      };
+    if (entry.url.endsWith('/v2.0/infrareds/hub/remotes'))
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          result: [{ remote_id: 'remote-1', category_id: 2, remote_name: 'Tele' }],
+        }),
+      };
+    if (entry.url.endsWith('/v2.0/infrareds/hub/remotes/remote-1/keys'))
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          result: [{ key_id: 1, key: 'power', key_name: 'Power' }],
+        }),
+      };
+    if (entry.url.endsWith('/v2.0/infrareds/hub/remotes/remote-1/raw/command'))
+      return { ok: true, status: 200, json: async () => ({ success: true, result: true }) };
+    throw new Error(`Unexpected mocked URL: ${entry.url}`);
+  };
+  try {
+    const config = {
+      client_id: 'client',
+      client_secret: 'secret',
+      api_url: 'https://openapi.tuyaeu.com',
+      device_id: 'lock',
+      user_id: 'uid-123',
+    };
+    assert.equal(
+      await sendInfraredKey(config, {
+        infraredId: 'hub',
+        remoteId: 'remote-1',
+        categoryId: 2,
+        keyId: '1',
+        key: 'power',
+      }),
+      true,
+    );
+    const command = requests.find((entry) => entry.url.endsWith('/raw/command'));
+    assert.deepEqual(JSON.parse(command.body), { category_id: 2, key_id: 1, key: 'power' });
+    await assert.rejects(
+      sendInfraredKey(config, {
+        infraredId: 'hub',
+        remoteId: 'remote-1',
+        categoryId: 2,
+        keyId: '99',
+        key: 'not-a-real-key',
+      }),
+      /does not exist|not exist|no existe/i,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    clearTokenCache();
+  }
+});

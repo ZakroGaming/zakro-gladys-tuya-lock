@@ -17,3 +17,28 @@ This update streamlines the Bluetooth lock widget and adds optional discovery fo
 This is not full support for every Tuya product. Camera streams/snapshots and the dedicated IR/RF remote APIs require additional work. Zigbee buttons may be event-only and are not reliably handled by status polling. Alarm, smoke, leak, and air-quality functions depend on each device's exposed specification and cloud permissions. Never rely on this integration as the sole home safety system.
 
 See `docs/es.md` for the Spanish setup guide.
+
+## Dashboard cards and device categories
+
+The manifest declares separate dashboard widgets for the lock, overview, lights, plugs, fans, air quality, security sensors, cameras, IR/RF hubs, general sensors, and buttons. Add the widgets you need from Gladys Dashboard → Add widget.
+
+- Lights, plugs, and fans expose on/off, brightness, or speed controls only when the device specification declares a writable function.
+- `device_overrides_json` lets you rename or classify a discovered device. Example:
+
+```json
+{
+  "REAL_TUYA_DEVICE_ID": { "type": "light", "name": "Luz del escritorio" },
+  "REAL_FAN_DEVICE_ID": {
+    "type": "fan",
+    "name": "Ventilador techo",
+    "controls": { "switch_led": "light", "switch": "fan" }
+  }
+}
+```
+
+- Air-quality cards show CO₂, PM2.5, VOC, AQI and related values only when those DPs are reported by Tuya.
+- IR cards list configured Tuya infrared remotes and send only keys returned by the Tuya API. RF support depends on the hub's exposed API and is not inferred from the name alone.
+- Camera cards request an HLS live-stream URL. Your Tuya project must have permission for IoT Video Live Stream and the camera must support it. The standard Gladys widget format cannot embed a video player, so the HLS URL opens in a compatible player/browser rather than inside the card.
+- Zigbee buttons are displayed when discoverable; instant press events may require a Tuya event subscription or another event-capable bridge, because periodic cloud polling can miss short button events.
+
+After applying an update, run `npm run format`, `npm run lint`, `npm test`, `npm audit --omit=dev`, and `git diff --check` before publishing a Docker test image.
