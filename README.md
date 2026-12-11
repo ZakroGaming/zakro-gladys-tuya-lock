@@ -1,4 +1,6 @@
-# Zakro Tuya for Gladys — multi-device update
+# Zakro Tuya Home - integracion privada para Gladys
+
+> Private integration name: Zakro Tuya Home. The integration configuration includes a language selector for Español, English and Français. Gladys limits each manifest to five dashboard widgets, so device categories are grouped into five cards.
 
 This update streamlines the Bluetooth lock widget and adds optional discovery for the other devices in a linked Smart Life account.
 
@@ -20,7 +22,7 @@ See `docs/es.md` for the Spanish setup guide.
 
 ## Dashboard cards and device categories
 
-The manifest declares separate dashboard widgets for the lock, overview, lights, plugs, fans, air quality, security sensors, cameras, IR/RF hubs, general sensors, and buttons. Add the widgets you need from Gladys Dashboard → Add widget.
+The manifest declares five dashboard widgets: lock, all-device overview, controls for lights/plugs/switches/fans, environment and security, and cameras/IR/RF remotes. Add the widgets you need from Gladys Dashboard > Add widget.
 
 - Lights, plugs, and fans expose on/off, brightness, or speed controls only when the device specification declares a writable function.
 - `device_overrides_json` lets you rename or classify a discovered device. Example:

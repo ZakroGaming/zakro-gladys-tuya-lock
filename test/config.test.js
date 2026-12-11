@@ -6,6 +6,7 @@ test('configuration defaults to central Europe and five-minute polling', () => {
   const config = normalizeConfig();
   assert.equal(config.api_url, 'https://openapi.tuyaeu.com');
   assert.equal(config.poll_frequency, 300);
+  assert.equal(config.language, 'es');
   assert.equal(config.client_id, '');
   assert.equal(config.device_id, '');
   assert.equal(hasTuyaCredentials(config), false);
@@ -20,6 +21,8 @@ test('configuration normalizes refresh interval and trims identifiers', () => {
   assert.equal(config.client_id, 'access-id');
   assert.equal(config.device_id, 'device-id');
   assert.equal(config.poll_frequency, 60);
+  assert.equal(normalizeConfig({ language: 'fr' }).language, 'fr');
+  assert.equal(normalizeConfig({ language: 'invalid' }).language, 'es');
 });
 
 test('unknown API hosts are rejected to prevent arbitrary outbound requests', () => {

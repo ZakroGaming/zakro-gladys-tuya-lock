@@ -1,4 +1,8 @@
-# Zakro Tuya para Gladys
+# Zakro Tuya Home para Gladys
+
+## Uso privado e idioma
+
+El nombre de esta integración es Zakro Tuya Home. En la configuración puedes elegir Español, Inglés o Francés. Español es el idioma predeterminado. Gladys admite un máximo de cinco widgets por integración; las funciones se agrupan en cinco tarjetas.
 
 ## Qué hace esta versión
 
@@ -56,7 +60,7 @@ Si no aparecen otros dispositivos, verifica que el UID corresponde a la cuenta S
 
 ## Tarjetas de dashboard
 
-La integración incluye widgets separados para cerradura, resumen, luces, enchufes, ventiladores, calidad del aire, seguridad, cámaras, mandos IR/RF, sensores y pulsadores. Añade los que necesites desde el Dashboard de Gladys.
+La integracion incluye cinco widgets agrupados: cerradura, resumen de dispositivos, controles de luces/enchufes/interruptores/ventiladores, ambiente y seguridad, y camaras/mandos IR-RF. Añadelos desde el Dashboard de Gladys.
 
 Los controles solo aparecen cuando la especificación Tuya declara una función de escritura. Puedes clasificar un enchufe como luz o asignar los canales de luz y ventilador mediante `device_overrides_json` usando los IDs reales de los dispositivos. Las lecturas de aire, humo, fugas y contactos dependen de los códigos que cada modelo reporte.
 

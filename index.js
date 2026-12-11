@@ -19,6 +19,7 @@ import {
 } from './src/devices/tuyaDevices.js';
 import { getDeviceStatus, clearTokenCache } from './src/tuyaCloud.js';
 import { WIDGETS, refreshWidgets } from './src/widgets.js';
+import { localizeWidgetContent } from './src/i18n.js';
 
 const gladys = new GladysIntegration();
 let config = normalizeConfig();
@@ -88,10 +89,15 @@ gladys.onAction('test_connection', async () => {
 });
 
 for (const [widgetKey, widget] of Object.entries(WIDGETS)) {
-  gladys.onWidgetGet(widgetKey, (request) => widget.get(gladys, { ...request, config }));
+  gladys.onWidgetGet(widgetKey, async (request) =>
+    localizeWidgetContent(await widget.get(gladys, { ...request, config }), config.language),
+  );
   if (typeof widget.action === 'function') {
-    gladys.onWidgetAction(widgetKey, (actionKey, params, { settings }) =>
-      widget.action(gladys, { actionKey, params, settings, config }),
+    gladys.onWidgetAction(widgetKey, async (actionKey, params, { settings }) =>
+      localizeWidgetContent(
+        await widget.action(gladys, { actionKey, params, settings, config }),
+        config.language,
+      ),
     );
   }
 }
@@ -157,7 +163,7 @@ gladys.handleShutdown((signal) => {
   clearTuyaDeviceRegistry();
 });
 
-logger.info('Starting Zakro Tuya integration');
+logger.info('Starting Zakro Tuya Home integration');
 gladys.connect().catch((error) => {
   logger.error(`Initial SDK connection failed: ${clearTuyaCredentialsFromError(error)}`);
   process.exit(1);

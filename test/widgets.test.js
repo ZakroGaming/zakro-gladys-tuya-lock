@@ -65,9 +65,9 @@ test('lock card omits battery-low warning when Tuya does not report it', async (
   assert.ok(!status.items.some((item) => item.label === 'Aviso de batería baja'));
 });
 
-test('IR widget never sends a remote command while rendering dashboard content', async () => {
+test('combined media widget never sends a remote command while rendering dashboard content', async () => {
   // With no discovered IR devices this renders the empty-state path and makes no API call.
-  const content = await WIDGETS.tuya_ir_rf.get(gladys, {
+  const content = await WIDGETS.tuya_media_remotes.get(gladys, {
     settings: {},
     language: 'es',
     units: 'metric',

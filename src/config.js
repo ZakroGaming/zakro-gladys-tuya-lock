@@ -32,6 +32,7 @@ export const DEFAULT_CONFIG = {
   client_secret: '',
   api_url: 'https://openapi.tuyaeu.com',
   device_id: '',
+  language: 'es',
   user_id: '',
   device_overrides_json: '{}',
   poll_frequency: 300,
@@ -40,12 +41,17 @@ export const DEFAULT_CONFIG = {
 export function normalizeConfig(raw = {}) {
   const apiUrl = String(raw.api_url ?? DEFAULT_CONFIG.api_url).replace(/\/$/, '');
   const pollFrequency = Number(raw.poll_frequency ?? DEFAULT_CONFIG.poll_frequency);
+  const rawLanguage = String(raw.language ?? DEFAULT_CONFIG.language)
+    .trim()
+    .toLowerCase();
+  const language = ['es', 'en', 'fr'].includes(rawLanguage) ? rawLanguage : 'es';
 
   return {
     client_id: String(raw.client_id ?? DEFAULT_CONFIG.client_id).trim(),
     client_secret: String(raw.client_secret ?? DEFAULT_CONFIG.client_secret),
     api_url: ALLOWED_API_URLS.has(apiUrl) ? apiUrl : DEFAULT_CONFIG.api_url,
     device_id: String(raw.device_id ?? DEFAULT_CONFIG.device_id).trim(),
+    language,
     user_id: String(raw.user_id ?? DEFAULT_CONFIG.user_id).trim(),
     device_overrides_json:
       String(raw.device_overrides_json ?? DEFAULT_CONFIG.device_overrides_json).trim() || '{}',

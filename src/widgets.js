@@ -642,6 +642,98 @@ export const WIDGETS = {
   }),
 };
 
+// Keep the full category handlers internally, but expose only five widgets in Gladys.
+const legacyCameraWidget = WIDGETS.tuya_cameras;
+const legacyIrRfWidget = WIDGETS.tuya_ir_rf;
+
+WIDGETS.tuya_controls = categoryWidget({
+  key: 'tuya_controls',
+  title: 'Controles Tuya',
+  intro:
+    'No hay luces, enchufes, interruptores ni ventiladores detectados. Ejecuta Descubrir y revisa la clasificacion del dispositivo.',
+  kinds: ['light', 'plug', 'switch', 'fan'],
+  controls: { brightness: true, fanSpeed: true, binaryCategory: 'any' },
+});
+
+WIDGETS.tuya_environment_safety = categoryWidget({
+  key: 'tuya_environment_safety',
+  title: 'Ambiente y seguridad',
+  intro:
+    'No hay sensores ambientales o de seguridad detectados. Se mostraran las funciones que Tuya exponga.',
+  kinds: ['air_quality', 'smoke', 'leak', 'motion', 'contact', 'alarm', 'sensor', 'button'],
+  controls: { binaryCategory: 'alarm', alarmConfirm: true },
+});
+
+WIDGETS.tuya_media_remotes = {
+  async get(gladys, context) {
+    const cameras = await legacyCameraWidget.get(gladys, context);
+    const remotes = await legacyIrRfWidget.get(gladys, context);
+    const cameraContent =
+      cameras.components.find((component) => component.type === 'card-list') ||
+      cameras.components.find(
+        (component) => component.type === 'text' && component.variant === 'body',
+      ) ||
+      cameras.components.find(
+        (component) => component.type === 'text' && component.variant === 'caption',
+      );
+    const remoteContent =
+      remotes.components.find((component) => component.type === 'card-list') ||
+      remotes.components.find(
+        (component) => component.type === 'text' && component.variant === 'body',
+      ) ||
+      remotes.components.find(
+        (component) => component.type === 'text' && component.variant === 'caption',
+      );
+    const remoteButtons = remotes.components.filter((component) => component.type === 'button');
+    const quickButton = remoteButtons.find((component) =>
+      /^send_ir_key_/.test(component.action?.key || ''),
+    );
+    const selectButton = remoteButtons.find(
+      (component) => component.action?.key === 'send_ir_command',
+    );
+    const content = [cameraContent, remoteContent].filter(Boolean);
+    const cards = content.filter((component) => component.type === 'card-list');
+    const notices = content
+      .filter((component) => component.type === 'text')
+      .map((component) => String(component.text || '').trim())
+      .filter(Boolean);
+    const noticeText =
+      notices.length > 1
+        ? 'No hay cámaras ni mandos IR/RF disponibles. Añade el UID de Smart Life y ejecuta Descubrir.'
+        : notices[0] || '';
+    return {
+      ttl_seconds: 60,
+      components: [
+        { type: 'text', variant: 'heading', text: 'Cámaras y mandos Tuya' },
+        ...cards,
+        ...(noticeText ? [{ type: 'text', variant: 'body', text: noticeText }] : []),
+        ...(quickButton ? [quickButton] : []),
+        ...(selectButton ? [selectButton] : []),
+      ].slice(0, 7),
+    };
+  },
+  async action(gladys, context) {
+    if (typeof legacyIrRfWidget.action !== 'function') {
+      throw new Error('Los mandos IR no tienen acciones disponibles.');
+    }
+    return legacyIrRfWidget.action(gladys, context);
+  },
+};
+
+for (const key of [
+  'tuya_lighting',
+  'tuya_plugs',
+  'tuya_fans',
+  'tuya_air_quality',
+  'tuya_security',
+  'tuya_cameras',
+  'tuya_ir_rf',
+  'tuya_sensors',
+  'tuya_buttons',
+]) {
+  delete WIDGETS[key];
+}
+
 export function refreshWidgets(gladys) {
   for (const key of Object.keys(WIDGETS)) gladys.requestWidgetRefresh(key);
 }
