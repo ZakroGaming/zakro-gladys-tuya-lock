@@ -121,6 +121,45 @@ export async function getDeviceStatus(config) {
   return status;
 }
 
+/**
+ * Request a one-time, password-free remote unlock via Tuya's documented smart-lock API.
+ * This deliberately supports UNLOCK only. Tuya documents remote locking via this API
+ * only for all-in-one Wi-Fi locks, not Bluetooth cabinet locks.
+ */
+export async function unlockTuyaLock(config) {
+  if (!config?.client_id || !config?.client_secret || !config?.device_id || !config?.api_url) {
+    throw new Error('Configure Tuya Access ID, Access Secret, data center, and device ID first.');
+  }
+
+  const accessToken = await getAccessToken(config);
+  const deviceId = encodeURIComponent(config.device_id);
+  const ticket = await callTuya(
+    config,
+    'POST',
+    `/v1.0/smart-lock/devices/${deviceId}/password-ticket`,
+    '',
+    accessToken,
+  );
+
+  if (!ticket || typeof ticket.ticket_id !== 'string' || ticket.ticket_id.length === 0) {
+    throw new Error('Tuya did not return a temporary unlock ticket for this lock.');
+  }
+
+  const result = await callTuya(
+    config,
+    'POST',
+    `/v1.0/smart-lock/devices/${deviceId}/password-free/door-operate`,
+    JSON.stringify({ ticket_id: ticket.ticket_id, open: true }),
+    accessToken,
+  );
+
+  if (result !== true) {
+    throw new Error('Tuya did not confirm the remote unlock request.');
+  }
+
+  return true;
+}
+
 export function clearTokenCache() {
   tokenCache.clear();
 }

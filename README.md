@@ -1,44 +1,37 @@
 # Zakro Gladys Tuya Bluetooth Lock
 
-Custom external integration for Gladys Assistant to monitor a Tuya Bluetooth Cabinet Lock behind a Tuya gateway.
+Integración externa de Gladys Assistant para una cerradura Tuya Bluetooth Cabinet Lock (`product_id: gumrixyt`) enlazada a través de un hub Tuya.
 
-## Current capabilities
+## Funciones
 
-- Queries the Tuya Cloud device-status API.
-- Exposes read-only battery level (`residual_electricity`).
-- Exposes the automatic-lock setting (`automatic_lock`) as a read-only binary state.
-- Exposes a low-battery indicator when Tuya reports `alarm_lock = low_battery`.
-- Includes a connection-test action and a configurable polling interval.
+- Lectura de batería (`residual_electricity`).
+- Lectura del bloqueo automático (`automatic_lock`).
+- Aviso de batería baja (`alarm_lock`).
+- Botón de acción **Desbloquear** mediante la API oficial de cerraduras Tuya: primero solicita un ticket temporal y después llama a `password-free/door-operate` con `open: true`.
 
-## Not supported yet
+## Limitaciones importantes
 
-This version intentionally does **not** open or lock the door, create/change unlock credentials, or change settings. The Tuya diagnostic shows `unlock_ble`, `unlock_phone_remote`, and binary/base64-looking values, but does not establish a safe command payload. No guessed commands are sent.
+- El botón de desbloqueo solo se debe pulsar intencionadamente por el usuario. Al probarlo en Gladys se envía una orden real a la cerradura.
+- No se ofrece bloqueo remoto: Tuya documenta `open: false` solo para cerraduras Wi-Fi integradas; este modelo es Bluetooth.
+- No se administran códigos, tarjetas, huellas ni usuarios.
+- El éxito de la API significa que Tuya aceptó la orden; no garantiza por sí solo que el pestillo se haya movido físicamente.
+- Los códigos de acceso, `Access Secret`, tokens y tickets temporales no deben subirse al repositorio ni incluirse en logs.
 
-The first integration version uses Tuya Cloud API, not a direct LAN session to the gateway. The Tuya IoT project must have access to the relevant device status endpoint. The product ID `gumrixyt` is not the same as the device ID required by the API.
+## Requisitos
 
-## Configuration
+- Gladys Assistant 5.1.0 o posterior.
+- Node.js 22 o posterior para desarrollo.
+- Proyecto Tuya IoT de tipo Smart Home, cuenta Smart Life vinculada y servicios API necesarios habilitados.
+- Tuya Access ID, Access Secret, centro de datos correcto y el ID real de la cerradura en Tuya IoT. `gumrixyt` es el product ID, no el ID del dispositivo.
 
-In Gladys, configure:
-
-1. Tuya Access ID / Client ID.
-2. Tuya Access Secret / Client Secret.
-3. The data center shown by your Tuya IoT project.
-4. The device ID shown in Tuya IoT after linking the Smart Life account.
-5. A polling interval; 300 seconds is a reasonable starting point.
-
-Use the **Test Tuya connection** action before discovering the device. Never put secrets, local keys, or device credentials in source code or GitHub issues.
-
-## Development
-
-Node.js 22+ is required. The integration uses Node's built-in crypto and fetch APIs, so it does not add runtime dependencies beyond the Gladys SDK.
+## Desarrollo
 
 ```bash
 npm ci
 npm run format:check
 npm run lint
 npm test
+npm audit --omit=dev
 ```
 
-## Publishing
-
-The GitHub Actions workflows publish a multi-architecture Docker image to `ghcr.io/zakrogaming/zakro-gladys-tuya-lock`. Do not release until CI passes. The manifest's `version`, `package.json` version, and Docker image tag must match.
+La integración se publica como imagen multi-arquitectura en GitHub Container Registry mediante GitHub Actions. Utiliza primero una etiqueta de prueba (`test`) y comprueba la conexión de tu propio dispositivo antes de publicar una versión estable.

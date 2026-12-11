@@ -18,8 +18,8 @@
       "type": "section",
       "label": { "en": "Connect Tuya IoT", "fr": "Connecter Tuya IoT" },
       "description": {
-        "en": "Create a Smart Home project on Tuya IoT Platform, link your Smart Life account, enable IoT Core, and copy the project Access ID and Access Secret. This first version only reads status; it cannot unlock or lock the door.",
-        "fr": "Créez un projet Smart Home sur Tuya IoT, associez votre compte Smart Life, activez IoT Core et copiez Access ID et Access Secret. Cette version ne lit que l'état et ne verrouille ni ne déverrouille la porte."
+        "en": "Create a Smart Home project on Tuya IoT Platform, link your Smart Life account, enable IoT Core, and copy the project Access ID and Access Secret. This version adds a one-press remote unlock for compatible Bluetooth locks; remote locking is not supported.",
+        "fr": "Créez un projet Smart Home sur Tuya IoT, associez votre compte Smart Life, activez IoT Core et copiez Access ID et Access Secret. Cette version permet un déverrouillage distant ponctuel pour les serrures Bluetooth compatibles ; le verrouillage distant n'est pas pris en charge."
       },
       "links": [
         {

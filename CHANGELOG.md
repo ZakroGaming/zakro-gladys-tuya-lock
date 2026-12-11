@@ -6,11 +6,15 @@ All notable changes to this project will be documented here.
 
 ### Added
 
-- Custom Gladys external integration for the Tuya Bluetooth Cabinet Lock product `gumrixyt`.
-- Tuya Cloud API status polling for battery, automatic-lock status, and low-battery indication.
-- A test-connection action and data-center selection.
+- One-press **Desbloquear** button using Tuya's official temporary-ticket and password-free remote-unlock API.
+- Automated API test with mocked responses; tests do not contact Tuya or a physical lock.
+
+### Changed
+
+- Updated the integration manifest and README to describe the actual Bluetooth-lock features and limitations.
 
 ### Security
 
-- All lock controls are read-only in this release. No unlock, lock, credential-management, or setting commands are sent.
-- Credentials are entered through Gladys' secret configuration field and are not stored in source code.
+- No remote-lock command is sent for this Bluetooth lock; Tuya documents remote locking through this API only for all-in-one Wi-Fi locks.
+- Temporary unlock tickets are not logged or persisted by the integration.
+- Credentials remain in Gladys' secret configuration field and must not be committed to source control.

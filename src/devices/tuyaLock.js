@@ -4,7 +4,7 @@ import {
   DEVICE_FEATURE_UNITS,
   DEVICE_POLL_FREQUENCIES,
 } from '@gladysassistant/integration-sdk';
-import { getDeviceStatus } from '../tuyaCloud.js';
+import { getDeviceStatus, unlockTuyaLock } from '../tuyaCloud.js';
 
 const DEVICE_TYPE = 'tuya-bluetooth-lock';
 const BATTERY_CODE = 'residual_electricity';
@@ -90,8 +90,31 @@ export const tuyaLock = {
           has_feedback: false,
           keep_history: false,
         },
+        {
+          name: 'Desbloquear',
+          external_id: ids.feature('unlock-button'),
+          category: DEVICE_FEATURE_CATEGORIES.BUTTON,
+          type: DEVICE_FEATURE_TYPES.BUTTON.PUSH,
+          min: 0,
+          max: 1,
+          read_only: false,
+          has_feedback: false,
+          keep_history: false,
+        },
       ],
     };
+  },
+
+  async onSetValue(gladys, { feature, value, config }) {
+    const ids = gladys.externalIds(DEVICE_TYPE, config.device_id);
+    if (feature.external_id !== ids.feature('unlock-button')) {
+      throw new Error('This Tuya lock integration only supports its Desbloquear button.');
+    }
+    if (Number(value) !== 1) {
+      throw new Error('The Desbloquear button accepts only a press action.');
+    }
+
+    await unlockTuyaLock(config);
   },
 
   async onPoll(gladys, { config }) {

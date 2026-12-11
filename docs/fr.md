@@ -1,43 +1,30 @@
 # Zakro Tuya Bluetooth Lock
 
-## Aperçu
+## État et fonctions
 
-Cette intégration externe Gladys surveille une serrure Bluetooth Cabinet Lock de Tuya reliée à une passerelle Tuya. La première version utilise l'API d'état Tuya Cloud et affiche la batterie, le réglage de verrouillage automatique et l'alerte de batterie faible lorsque le cloud fournit ces codes.
+Cette intégration externe Gladys lit l'état d'une serrure Tuya Bluetooth Cabinet Lock reliée à une passerelle Tuya et fournit un bouton **Déverrouiller**.
 
-## Prérequis
+Les fonctions en lecture seule sont la batterie (`residual_electricity`), le verrouillage automatique (`automatic_lock`) et l'alerte de batterie faible (`alarm_lock`), lorsque Tuya renvoie des valeurs valides.
+
+## Prérequis et configuration
 
 - Gladys Assistant 5.1.0 ou version ultérieure.
-- Un projet Tuya IoT Cloud de type Smart Home.
-- Le compte Smart Life associé au projet et le service IoT Core activé.
-- L'Access ID et l'Access Secret du projet.
-- L'ID de l'appareil indiqué dans Tuya IoT. Le product ID `gumrixyt` n'est pas l'ID de l'appareil.
+- Un projet Tuya IoT Smart Home, avec le compte Smart Life associé et les services API nécessaires activés.
+- L'Access ID, l'Access Secret, le centre de données correspondant et l'ID réel de la serrure dans Tuya IoT. `gumrixyt` est le product ID, pas l'ID de l'appareil.
 
-## Configuration
+Saisissez ces valeurs dans l'onglet Configuration, conservez l'intervalle de 300 secondes, enregistrez puis cliquez sur **Tester la connexion Tuya**.
 
-1. Ouvrez l'onglet Configuration de l'intégration.
-2. Saisissez l'Access ID et l'Access Secret Tuya.
-3. Sélectionnez exactement le centre de données indiqué par le projet Tuya IoT.
-4. Saisissez l'ID de l'appareil de la serrure Bluetooth Cabinet Lock.
-5. Conservez un intervalle de 300 secondes pour le premier test, puis enregistrez.
-6. Cliquez sur **Tester la connexion Tuya**. Le résultat indique le nombre de codes d'état reçus.
-7. Ouvrez Découverte et ajoutez la serrure.
+## Bouton Déverrouiller
 
-L'intégration utilise `GET /v1.0/iot-03/devices/{device_id}/status`. Les codes pris en charge sont `residual_electricity`, `automatic_lock` et `alarm_lock`. Les autres codes sont ignorés.
+Lorsqu'il est pressé, l'intégration demande un ticket temporaire à Tuya et appelle `POST /v1.0/smart-lock/devices/{device_id}/password-free/door-operate` avec `open: true`. Tuya documente cette API pour les serrures Bluetooth qui exposent `remote_no_dp_key` ou `remote_no_dp_setkey` ; le diagnostic de cette serrure indique ces deux codes.
 
-## Fonctions prises en charge
+Le bouton envoie une véritable commande de déverrouillage. Appuyez uniquement lorsque vous souhaitez déverrouiller la serrure. Une réponse API positive indique que Tuya a accepté la commande, pas nécessairement que le pêne a physiquement bougé.
 
-- Niveau de batterie si `residual_electricity` renvoie un nombre de 0 à 100.
-- Réglage de verrouillage automatique si `automatic_lock` renvoie un booléen ou 0/1.
-- Indicateur de batterie faible si `alarm_lock` renvoie une valeur enum textuelle.
-
-## Limitation de sécurité importante
-
-Cette version ne verrouille ni ne déverrouille la porte, n'ajoute ni ne supprime de codes d'accès et ne modifie aucun réglage. Le diagnostic ne définit pas la charge utile de commande associée aux codes BLE. N'envoyez pas de valeurs devinées à une serrure réelle.
+Cette version **ne verrouille pas à distance** l'appareil : Tuya documente le verrouillage distant avec `open: false` uniquement pour les serrures Wi-Fi tout-en-un. Elle ne gère pas non plus les codes, cartes, empreintes ou utilisateurs.
 
 ## Dépannage
 
-- Erreur de permission : vérifiez que IoT Core et l'API de statut sont autorisés pour le projet.
-- Erreur de jeton ou de signature : vérifiez les identifiants, l'heure système de l'hôte Gladys et le centre de données choisi.
-- Appareil introuvable : vérifiez l'ID de l'appareil, et non le product ID `gumrixyt`.
-- Aucun code pris en charge : examinez les codes d'état dans Tuya IoT ; l'intégration ne déduit pas l'état de la serrure à partir de `unlock_ble` ou `unlock_phone_remote`.
-- Consultez les journaux de l'intégration dans Gladys. Les identifiants ne sont pas volontairement écrits dans les journaux.
+- En cas d'échec d'authentification, vérifiez l'Access ID, l'Access Secret, l'heure de l'hôte Gladys et le centre de données.
+- En cas d'erreur d'autorisation API, vérifiez que les services d'API de serrure sont autorisés pour le projet Tuya IoT.
+- Si Tuya indique que le déverrouillage distant est désactivé, vérifiez l'option dans Smart Life et la compatibilité de l'appareil.
+- Ne partagez jamais l'Access Secret, les jetons, les tickets temporaires ou les mots de passe dans les journaux ou sur GitHub.

@@ -40,6 +40,14 @@ gladys.onPoll(async (device) => {
   await pollDevice(gladys, device, config);
 });
 
+gladys.onSetValue(async (device, feature, value) => {
+  const blueprint = findBlueprintByDevice(gladys, device, config);
+  if (!blueprint || typeof blueprint.onSetValue !== 'function') {
+    throw new Error(`No command handler for ${device.external_id}`);
+  }
+  await blueprint.onSetValue(gladys, { device, feature, value, config });
+});
+
 gladys.onAction('test_connection', async () => {
   logger.info('Testing Tuya cloud API connection');
   const count = await testConnection();

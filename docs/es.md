@@ -1,33 +1,30 @@
 # Zakro Tuya Bluetooth Lock
 
-## Estado actual
+## Estado y funciones
 
-Esta integración externa para Gladys consulta el estado de una cerradura Tuya Bluetooth Cabinet Lock conectada a un hub Tuya. La primera versión utiliza la API de estado de Tuya Cloud y muestra la batería, el ajuste de bloqueo automático y el aviso de batería baja cuando Tuya devuelve esos códigos.
+Esta integración externa para Gladys consulta el estado de una cerradura Tuya Bluetooth Cabinet Lock conectada a un hub Tuya y ofrece un botón de acción **Desbloquear**.
 
-## Requisitos
+Funciones de lectura: batería (`residual_electricity`), bloqueo automático (`automatic_lock`) y aviso de batería baja (`alarm_lock`), cuando Tuya devuelve esos códigos con valores válidos.
+
+## Requisitos y configuración
 
 - Gladys Assistant 5.1.0 o posterior.
-- Un proyecto Tuya IoT de tipo Smart Home.
-- La cuenta Smart Life vinculada al proyecto y el servicio IoT Core habilitado.
-- Access ID y Access Secret del proyecto.
-- El ID del dispositivo mostrado en Tuya IoT. El product ID `gumrixyt` no es el ID del dispositivo.
+- Un proyecto Tuya IoT de tipo Smart Home, con la cuenta Smart Life vinculada y los servicios API necesarios habilitados.
+- Access ID, Access Secret, centro de datos correcto e ID real del dispositivo en Tuya IoT. `gumrixyt` es el product ID, no el ID de la cerradura.
 
-## Configuración
+En la pestaña Configuración de la integración, introduce los valores, deja el intervalo de actualización en 300 segundos, guarda y pulsa **Test Tuya connection**.
 
-1. En Gladys, abre la pestaña Configuración de la integración.
-2. Introduce el Access ID y Access Secret de Tuya.
-3. Selecciona el centro de datos exacto que muestra tu proyecto Tuya IoT.
-4. Introduce el ID del dispositivo de la cerradura.
-5. Deja el intervalo de actualización en 300 segundos durante las primeras pruebas y guarda.
-6. Pulsa **Test Tuya connection**. Debería indicar cuántos códigos de estado devuelve el dispositivo.
-7. Abre Descubrimiento y añade la cerradura.
+## Botón Desbloquear
 
-La integración consulta `GET /v1.0/iot-03/devices/{device_id}/status`. De momento interpreta `residual_electricity`, `automatic_lock` y `alarm_lock`. Ignora los demás códigos.
+Al pulsarlo, la integración solicita a Tuya un ticket temporal y llama a `POST /v1.0/smart-lock/devices/{device_id}/password-free/door-operate` con `open: true`. Tuya documenta esta API para cerraduras Bluetooth que exponen `remote_no_dp_key` o `remote_no_dp_setkey`; el diagnóstico de esta cerradura incluye ambos códigos.
 
-## Limitación de seguridad
+El botón envía una orden real de apertura. Púlsalo solo cuando quieras desbloquear la cerradura. Una respuesta correcta confirma que Tuya aceptó la orden, no que el pestillo se haya movido físicamente.
 
-Esta versión no abre ni cierra la cerradura, no crea ni elimina credenciales y no cambia ajustes. El diagnóstico no documenta el formato de los comandos de desbloqueo BLE. No se deben enviar valores arbitrarios a una cerradura real.
+Esta versión **no bloquea a distancia**: Tuya documenta el bloqueo remoto con `open: false` solamente para cerraduras Wi-Fi integradas. Tampoco administra códigos de acceso, tarjetas, huellas ni usuarios.
 
 ## Solución de problemas
 
-Si falla la autenticación, revisa Access ID, Access Secret, la hora del host Proxmox y el centro de datos. Si el dispositivo no aparece, confirma el device ID real en Tuya IoT y no uses `gumrixyt`, que es el product ID. Si no se reciben códigos compatibles, consulta el estado del dispositivo dentro de Tuya IoT. Revisa los logs de la integración en Gladys sin compartir claves ni secretos.
+- Si falla la autenticación, revisa Access ID, Access Secret, la hora del host Gladys y el centro de datos seleccionado.
+- Si el botón devuelve un error de permisos, verifica los servicios API de cerraduras y la autorización del proyecto Tuya IoT.
+- Si Tuya indica que el método no está habilitado, revisa la opción de desbloqueo remoto en Smart Life y la compatibilidad del dispositivo.
+- No compartas Access Secret, tokens, tickets temporales ni contraseñas en logs o GitHub.

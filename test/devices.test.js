@@ -17,18 +17,27 @@ test('discovery is empty until a device ID is configured', () => {
   assert.deepEqual(buildDiscoveredDevices(gladys, normalizeConfig()), []);
 });
 
-test('configured lock discovery contains only read-only features', async () => {
+test('configured lock discovery contains read-only sensors and an unlock button', async () => {
   const gladys = createFakeGladys();
   const devices = buildDiscoveredDevices(gladys, configured);
   assert.equal(devices.length, 1);
   assert.equal(devices[0].name, 'Cerradura escritorio (Tuya Bluetooth)');
-  assert.equal(devices[0].features.length, 3);
+  assert.equal(devices[0].features.length, 4);
+
+  const unlockButton = devices[0].features.find((feature) => feature.name === 'Desbloquear');
+  assert.ok(unlockButton, 'the lock has a Desbloquear button');
+  assert.equal(unlockButton.category, 'button');
+  assert.equal(unlockButton.type, 'push');
+  assert.equal(unlockButton.read_only, false);
+  assert.equal(unlockButton.has_feedback, false);
+
   for (const feature of devices[0].features) {
-    assert.equal(feature.read_only, true);
     assert.equal(typeof feature.min, 'number');
     assert.equal(typeof feature.max, 'number');
     assert.equal(typeof feature.has_feedback, 'boolean');
+    if (feature.name !== 'Desbloquear') assert.equal(feature.read_only, true);
   }
+
   await gladys.publishDiscoveredDevices(devices);
   assert.equal(gladys.fake.discoveredDevices.length, 1);
 });
