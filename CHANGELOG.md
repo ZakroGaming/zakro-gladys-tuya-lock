@@ -4,6 +4,8 @@ All notable changes to this project will be documented here.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-12
+
 ### Added
 
 - Optional discovery of devices linked to a Smart Life account using the Tuya user UID.
@@ -28,3 +30,6 @@ All notable changes to this project will be documented here.
 - Validated writable-control selection for switches, brightness and fan speed.
 - HLS stream-link request support where Tuya IoT Video Live Stream is available.
 - IR command discovery and validation against keys returned by the Tuya API.
+
+[Unreleased]: https://github.com/ZakroGaming/zakro-gladys-tuya-lock/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/ZakroGaming/zakro-gladys-tuya-lock/releases/tag/v1.0.1
